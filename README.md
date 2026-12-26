@@ -2,6 +2,8 @@
 
 > **ETHChiangmai & Longevity Hackathon 2026** — *Longevity Track* (with Optional *Kleros: Build the AI Economy* COA Escrow Contract)
 
+**Live demo:** https://peptide-ledger.pages.dev · **Source:** https://github.com/OwenZhao9/peptide-ledger
+
 **PeptideLedger** is a local-first, privacy-preserving PWA workbench for peptide reconstitution math, vial inventory & 28-day stability tracking, anatomical injection-site rotation, batch Certificate of Analysis (COA) quality verification, and evidence-based scientific education.
 
 ---
