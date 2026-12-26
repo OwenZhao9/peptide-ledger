@@ -66,6 +66,8 @@ export interface ScheduledDose {
   timeLabel: string; // e.g., "07:30 AM"
   countdownText: string;
   frequency?: string;
+  /** ISO YYYY-MM-DD for recurring occurrences; absent means today's item. */
+  dueDate?: string;
   doseAmount: number;
   doseUnit: DoseUnit;
   drawUnits: number;

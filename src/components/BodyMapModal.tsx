@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { Check, Sparkles, X } from 'lucide-react';
 import { calculateReconstitution, INJECTION_SITES, SYRINGE_SPECS } from '../data/constants';
 import { InjectionSiteId, ScheduledDose, Vial } from '../types';
 import { Modal } from './Modal';
 import { NumberInput } from './NumberInput';
+
+const BodyFigure3D = lazy(() => import('./BodyFigure3D'));
 
 interface BodyMapModalProps {
   dose: ScheduledDose;
@@ -114,46 +116,16 @@ export const BodyMapModal: React.FC<BodyMapModalProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center bg-slate-50/70 border border-slate-200/80 rounded-xl p-3">
           <div className="relative flex justify-center">
-            <svg viewBox="0 0 200 280" className="w-44 h-56 select-none">
-              <g fill="#E2E8F0" stroke="#CBD5E1" strokeWidth="1.5">
-                <circle cx="100" cy="30" r="18" />
-                <rect x="92" y="47" width="16" height="12" rx="4" />
-                <path d="M68,62 Q100,56 132,62 L140,110 L132,175 Q100,182 68,175 L60,110 Z" />
-                <path d="M66,64 L44,125 L54,130 L70,84 Z" />
-                <path d="M134,64 L156,125 L146,130 L130,84 Z" />
-                <path d="M70,175 L64,264 L84,264 L96,180 Z" />
-                <path d="M130,175 L136,264 L116,264 L104,180 Z" />
-              </g>
-              <line x1="100" y1="65" x2="100" y2="174" stroke="#CBD5E1" strokeDasharray="3 3" />
-
-              {visibleSites.map((site) => {
-                const isSelected = selectedSite === site.id;
-                const isSuggested = suggestedSite === site.id;
-                const isRecent = recentSites.includes(site.id);
-                const dotFill = isSelected
-                  ? '#0F172A'
-                  : isSuggested
-                    ? '#10B981'
-                    : isRecent
-                      ? '#F59E0B'
-                      : '#94A3B8';
-                return (
-                  <g
-                    key={site.id}
-                    onClick={() => setSelectedSite(site.id)}
-                    className="cursor-pointer"
-                    role="button"
-                    aria-label={site.label}
-                  >
-                    {isSuggested && <circle cx={site.x} cy={site.y} r={14} fill="#10B981" opacity={0.18} />}
-                    {isSelected && (
-                      <circle cx={site.x} cy={site.y} r={12} fill="none" stroke="#0D9488" strokeWidth={2.5} />
-                    )}
-                    <circle cx={site.x} cy={site.y} r={7.5} fill={dotFill} stroke="#FFFFFF" strokeWidth={2} />
-                  </g>
-                );
-              })}
-            </svg>
+            <Suspense fallback={<div className="w-44 h-72 rounded-xl bg-slate-100" />}>
+              <BodyFigure3D
+                side={viewSide}
+                selectedSite={selectedSite}
+                suggestedSite={suggestedSite}
+                recentSites={recentSites}
+                onSelectSite={setSelectedSite}
+                height={300}
+              />
+            </Suspense>
           </div>
 
           <div className="space-y-3">

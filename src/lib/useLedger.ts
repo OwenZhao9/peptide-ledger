@@ -11,6 +11,7 @@ import {
   localDateKey,
 } from '../data/constants';
 import { parseBackup } from './backup';
+import { createVial } from './vials';
 import {
   AiConfig,
   CoaResult,
@@ -23,6 +24,41 @@ import {
 } from '../types';
 
 const STORAGE_KEY = 'peptide_ledger_v1';
+
+function addDaysKey(dateKey: string, days: number): string {
+  const parts = dateKey.split('-').map(Number);
+  const d = new Date(parts[0], parts[1] - 1, parts[2] + days);
+  return localDateKey(d);
+}
+
+export function intervalDaysFor(frequency: string): number {
+  const map: Record<string, number> = {
+    Daily: 1,
+    'Every 2d': 2,
+    'Every 3d': 3,
+    Weekly: 7,
+  };
+  return map[frequency] ?? 1;
+}
+
+/**
+ * Builds the next occurrence for a recurring schedule item once the current
+ * one is logged or skipped. Non-recurring items return null.
+ */
+export function buildNextOccurrence(target: ScheduledDose, now: Date): ScheduledDose | null {
+  if (!target.frequency) return null;
+  if (target.status === 'logged' || target.status === 'skipped') return null;
+  const dueDate = addDaysKey(localDateKey(now), intervalDaysFor(target.frequency));
+  return {
+    ...target,
+    id: `sch-${now.getTime()}-next`,
+    status: 'upcoming',
+    loggedAt: undefined,
+    siteId: undefined,
+    dueDate,
+    countdownText: `Next · ${dueDate}`,
+  };
+}
 
 function loadSavedState() {
   try {
@@ -123,6 +159,8 @@ export function useLedger() {
       },
       ...prev,
     ]);
+    const next = buildNextOccurrence(target, now);
+    if (next) setSchedule((prev) => (prev.some((s) => s.id === next.id) ? prev : [...prev, next]));
     setLoggingDose(null);
   };
 
@@ -144,6 +182,8 @@ export function useLedger() {
       },
       ...prev,
     ]);
+    const next = buildNextOccurrence(target, new Date());
+    if (next) setSchedule((prev) => (prev.some((s) => s.id === next.id) ? prev : [...prev, next]));
     setLoggingDose(null);
   };
 
@@ -189,16 +229,13 @@ export function useLedger() {
 
   const activateUnopened = (unopenedId: string, waterMl: number) => {
     const target = unopened.find((u) => u.id === unopenedId);
-    if (!target) return;
-    const newVial: Vial = {
-      id: `vial-${Date.now()}`,
+    if (!target || !Number.isFinite(waterMl) || waterMl <= 0) return;
+    const newVial: Vial = createVial({
       name: target.name,
       shortCode: target.shortCode,
       color: target.color,
       totalMg: target.mgPerVial,
       waterMl,
-      remainingMg: target.mgPerVial,
-      reconstitutedDate: localDateKey(new Date()),
       lotNumber: target.lotNumber,
       expDate: target.expDate,
       coaPurity: target.coaPurity,
@@ -206,10 +243,10 @@ export function useLedger() {
       coaVerified: false,
       coaEndotoxin: target.coaEndotoxin,
       coaHeavyMetals: target.coaHeavyMetals,
-      defaultDoseAmount: 250,
+      defaultDoseAmount: 0,
       defaultDoseUnit: 'mcg',
       syringeId: 'u100_1ml',
-    };
+    });
     setVials((prev) => [newVial, ...prev]);
     setUnopened((prev) =>
       prev

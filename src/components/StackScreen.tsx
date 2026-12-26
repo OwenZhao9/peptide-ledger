@@ -11,10 +11,12 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { daysSince, localDateKey, makeShortCode } from '../data/constants';
+import { daysSince } from '../data/constants';
 import type { CoaPatch } from '../lib/useLedger';
+import { createVial } from '../lib/vials';
 import { CoaResult, UnopenedVial, Vial } from '../types';
 import { Modal } from './Modal';
+import { NumberInput } from './NumberInput';
 
 interface StackScreenProps {
   vials: Vial[];
@@ -58,6 +60,8 @@ export const StackScreen: React.FC<StackScreenProps> = ({
   const [newWater, setNewWater] = useState(2);
   const [newLot, setNewLot] = useState('');
   const [newExp, setNewExp] = useState('');
+  const [mixingUnopened, setMixingUnopened] = useState<UnopenedVial | null>(null);
+  const [mixWaterMl, setMixWaterMl] = useState(2);
 
   // Optional Kleros COA Bond & Dispute Preview State (honestly labeled)
   const [klerosStatus, setKlerosStatus] = useState<'staked' | 'disputed' | 'slashed' | 'valid'>('staked');
@@ -90,22 +94,15 @@ export const StackScreen: React.FC<StackScreenProps> = ({
   const handleCreateVial = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newName.trim() || 'Custom Peptide';
-    onAddVial({
-      id: `vial-${Date.now()}`,
-      name: clean,
-      shortCode: makeShortCode(clean),
-      color: '#0D9488',
-      totalMg: newMg,
-      waterMl: newWater,
-      remainingMg: newMg,
-      reconstitutedDate: localDateKey(new Date()),
-      lotNumber: newLot.trim(),
-      expDate: newExp.trim(),
-      coaVerified: false,
-      defaultDoseAmount: 250,
-      defaultDoseUnit: 'mcg',
-      syringeId: 'u100_1ml',
-    });
+    onAddVial(
+      createVial({
+        name: clean,
+        totalMg: newMg,
+        waterMl: newWater,
+        lotNumber: newLot,
+        expDate: newExp,
+      })
+    );
     setNewName('');
     setNewLot('');
     setShowAddModal(false);
@@ -320,11 +317,14 @@ export const StackScreen: React.FC<StackScreenProps> = ({
                   </div>
                 </div>
                 <button
-                  onClick={() => onActivateUnopened(u.id, 2)}
+                  onClick={() => {
+                    setMixWaterMl(2);
+                    setMixingUnopened(u);
+                  }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-teal-600 hover:text-teal-700 text-xs font-semibold text-slate-700 shrink-0 transition-colors cursor-pointer"
                 >
                   <FlaskConical className="w-3.5 h-3.5" />
-                  Mix 2mL
+                  Mix vial
                 </button>
               </div>
             ))}
@@ -632,6 +632,65 @@ export const StackScreen: React.FC<StackScreenProps> = ({
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Mix Unopened Vial Modal */}
+      {mixingUnopened && (
+        <Modal
+          onClose={() => setMixingUnopened(null)}
+          labelledBy="mix-vial-title"
+          className="w-full max-w-sm rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4"
+        >
+          <div className="flex items-center justify-between">
+            <h3 id="mix-vial-title" className="text-base font-semibold text-slate-900">
+              Reconstitute {mixingUnopened.name}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setMixingUnopened(null)}
+              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              aria-label="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-500">
+            {mixingUnopened.mgPerVial} mg per vial. Enter the volume of diluent you are adding.
+          </p>
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Diluent water (mL)
+            </label>
+            <NumberInput
+              value={mixWaterMl}
+              min={0.1}
+              step={0.5}
+              onValueChange={setMixWaterMl}
+              ariaLabel="Diluent water in mL"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-mono-num"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setMixingUnopened(null)}
+              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!Number.isFinite(mixWaterMl) || mixWaterMl <= 0}
+              onClick={() => {
+                onActivateUnopened(mixingUnopened.id, mixWaterMl);
+                setMixingUnopened(null);
+              }}
+              className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
+            >
+              Add to active vials
+            </button>
+          </div>
         </Modal>
       )}
     </div>

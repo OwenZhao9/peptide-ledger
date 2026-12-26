@@ -88,8 +88,11 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
     setShowAddSchedule(false);
   };
 
-  const nextDose = schedule.find((d) => d.status === 'upcoming' || d.status === 'snoozed');
-  const completedCount = schedule.filter((d) => d.status === 'logged').length;
+  const todayKey = localDateKey(new Date());
+  // Show today's and overdue items only; future recurring occurrences wait for their due date.
+  const todaysSchedule = schedule.filter((s) => !s.dueDate || s.dueDate <= todayKey);
+  const nextDose = todaysSchedule.find((d) => d.status === 'upcoming' || d.status === 'snoozed');
+  const completedCount = todaysSchedule.filter((d) => d.status === 'logged').length;
 
   // Dynamic vial alerts (low remaining < 30% OR reconstituted >= 21 days)
   const alertVials = vials.filter(
@@ -97,7 +100,6 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
   );
 
   const weekDays = getRecentDays(logs, 7);
-  const todayKey = localDateKey(new Date());
 
   const handleSaveWellness = () => {
     onUpdateWellness({ ...wellness, date: todayKey });
@@ -123,7 +125,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             </span>
           </div>
           <h2 className="text-xl font-semibold text-slate-900 mt-1.5 tracking-tight">
-            {completedCount} of {schedule.length} scheduled items logged
+            {completedCount} of {todaysSchedule.length} scheduled items logged
           </h2>
         </div>
 
@@ -273,7 +275,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-semibold text-slate-900">Daily Schedule</h3>
                 <span className="text-xs font-mono-num text-slate-500">
-                  {completedCount}/{schedule.length} done
+                  {completedCount}/{todaysSchedule.length} done
                 </span>
               </div>
               {vials.length > 0 && (
@@ -342,7 +344,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                     className="flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"
                   >
                     <option value="Daily">Daily</option>
-                    <option value="5 on / 2 off">5 on / 2 off</option>
+                    <option value="Every 2d">Every 2d</option>
                     <option value="Every 3d">Every 3d</option>
                     <option value="Weekly">Weekly</option>
                   </select>
@@ -362,7 +364,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             )}
 
             <div className="divide-y divide-slate-100">
-              {schedule.map((item) => {
+              {todaysSchedule.map((item) => {
                 const isDone = item.status === 'logged';
                 const isSkipped = item.status === 'skipped';
                 return (

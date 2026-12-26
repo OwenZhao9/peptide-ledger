@@ -1,9 +1,12 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { AlertCircle, Check, FlaskConical, Plus, ShieldAlert } from 'lucide-react';
-import { calculateReconstitution, localDateKey, makeShortCode, SYRINGE_SPECS } from '../data/constants';
+import { calculateReconstitution, SYRINGE_SPECS } from '../data/constants';
+import { createVial } from '../lib/vials';
 import { DoseUnit, SyringeId, Vial } from '../types';
 import { NumberInput } from './NumberInput';
 import { SyringeGauge } from './SyringeGauge';
+
+const Syringe3D = lazy(() => import('./Syringe3D'));
 
 interface CalculatorScreenProps {
   onSaveAsVial: (vial: Vial) => void;
@@ -36,23 +39,14 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = ({ onSaveAsVial
 
   const handleSave = () => {
     const cleanName = peptideName.trim() || 'Custom Compound';
-    const shortCode = makeShortCode(cleanName);
-    const newVial: Vial = {
-      id: `vial-${Date.now()}`,
+    const newVial: Vial = createVial({
       name: cleanName,
-      shortCode,
-      color: '#0D9488',
       totalMg: vialMg,
       waterMl,
-      remainingMg: vialMg,
-      reconstitutedDate: localDateKey(new Date()),
-      lotNumber: '',
-      expDate: '',
-      coaVerified: false,
       defaultDoseAmount: doseAmount,
       defaultDoseUnit: doseUnit,
       syringeId,
-    };
+    });
     onSaveAsVial(newVial);
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 2500);
@@ -265,11 +259,21 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = ({ onSaveAsVial
                 <span>Scale: {calc.spec.label}</span>
                 <span>0 — {calc.spec.maxUnits} U</span>
               </div>
-              <SyringeGauge
-                spec={calc.spec}
-                drawUnits={calc.drawUnits}
-                drawMl={calc.drawMl}
-              />
+              <Suspense
+                fallback={
+                  <SyringeGauge spec={calc.spec} drawUnits={calc.drawUnits} drawMl={calc.drawMl} />
+                }
+              >
+                <Syringe3D
+                  maxUnits={calc.spec.maxUnits}
+                  majorStep={calc.spec.majorStep}
+                  minorStep={calc.spec.minorStep}
+                  drawUnits={calc.drawUnits}
+                  drawMl={calc.drawMl}
+                  exceeds={calc.exceedsSyringe}
+                  height={330}
+                />
+              </Suspense>
             </div>
 
             {/* Safety Alerts */}
