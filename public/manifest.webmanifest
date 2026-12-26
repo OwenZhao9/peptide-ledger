@@ -1,0 +1,16 @@
+{
+  "name": "PeptideLedger",
+  "short_name": "PeptideLedger",
+  "description": "Local-first peptide reconstitution calculator, batch COA quality ledger, and evidence-based science companion.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F7F9",
+  "theme_color": "#0F172A",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
