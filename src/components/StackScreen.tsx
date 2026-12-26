@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
-  CheckCircle2,
   FileCheck2,
   FlaskConical,
   Gavel,
@@ -12,16 +11,30 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { daysSince } from '../data/constants';
-import { UnopenedVial, Vial } from '../types';
+import { daysSince, localDateKey, makeShortCode } from '../data/constants';
+import type { CoaPatch } from '../lib/useLedger';
+import { CoaResult, UnopenedVial, Vial } from '../types';
+import { Modal } from './Modal';
 
 interface StackScreenProps {
   vials: Vial[];
   unopened: UnopenedVial[];
   onAddVial: (vial: Vial) => void;
   onDeleteVial: (id: string) => void;
-  onUpdateVialCoa: (id: string, coaPurity: string, coaLab: string, coaVerified: boolean) => void;
+  onUpdateVialCoa: (id: string, patch: CoaPatch) => void;
   onActivateUnopened: (unopenedId: string, waterMl: number) => void;
+}
+
+const COA_RESULT_LABEL: Record<CoaResult, string> = {
+  pass: 'Pass',
+  fail: 'Fail',
+  'not-tested': 'Not tested',
+};
+
+function resultClass(result: CoaResult | undefined): string {
+  if (result === 'pass') return 'font-semibold text-emerald-700';
+  if (result === 'fail') return 'font-semibold text-rose-700';
+  return 'text-slate-500';
 }
 
 export const StackScreen: React.FC<StackScreenProps> = ({
@@ -35,14 +48,16 @@ export const StackScreen: React.FC<StackScreenProps> = ({
   const [editingCoaVial, setEditingCoaVial] = useState<Vial | null>(null);
   const [coaPurityInput, setCoaPurityInput] = useState('');
   const [coaLabInput, setCoaLabInput] = useState('');
-  const [coaVerifiedInput, setCoaVerifiedInput] = useState(true);
+  const [coaVerifiedInput, setCoaVerifiedInput] = useState(false);
+  const [coaEndotoxinInput, setCoaEndotoxinInput] = useState<CoaResult>('not-tested');
+  const [coaHeavyMetalsInput, setCoaHeavyMetalsInput] = useState<CoaResult>('not-tested');
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [newName, setNewName] = useState('');
   const [newMg, setNewMg] = useState(5);
   const [newWater, setNewWater] = useState(2);
   const [newLot, setNewLot] = useState('');
-  const [newExp, setNewExp] = useState('2027-12');
+  const [newExp, setNewExp] = useState('');
 
   // Optional Kleros COA Bond & Dispute Preview State (honestly labeled)
   const [klerosStatus, setKlerosStatus] = useState<'staked' | 'disputed' | 'slashed' | 'valid'>('staked');
@@ -52,15 +67,23 @@ export const StackScreen: React.FC<StackScreenProps> = ({
 
   const openCoaModal = (v: Vial) => {
     setEditingCoaVial(v);
-    setCoaPurityInput(v.coaPurity || '99.2% HPLC');
-    setCoaLabInput(v.coaLab || 'Third-Party Analytical Lab');
-    setCoaVerifiedInput(v.coaVerified ?? true);
+    setCoaPurityInput(v.coaPurity || '');
+    setCoaLabInput(v.coaLab || '');
+    setCoaVerifiedInput(v.coaVerified ?? false);
+    setCoaEndotoxinInput(v.coaEndotoxin ?? 'not-tested');
+    setCoaHeavyMetalsInput(v.coaHeavyMetals ?? 'not-tested');
   };
 
   const handleSaveCoa = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCoaVial) return;
-    onUpdateVialCoa(editingCoaVial.id, coaPurityInput, coaLabInput, coaVerifiedInput);
+    onUpdateVialCoa(editingCoaVial.id, {
+      purity: coaPurityInput,
+      lab: coaLabInput,
+      verified: coaVerifiedInput,
+      endotoxin: coaEndotoxinInput,
+      heavyMetals: coaHeavyMetalsInput,
+    });
     setEditingCoaVial(null);
   };
 
@@ -70,14 +93,14 @@ export const StackScreen: React.FC<StackScreenProps> = ({
     onAddVial({
       id: `vial-${Date.now()}`,
       name: clean,
-      shortCode: clean.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'PEP',
+      shortCode: makeShortCode(clean),
       color: '#0D9488',
       totalMg: newMg,
       waterMl: newWater,
       remainingMg: newMg,
-      reconstitutedDate: new Date().toISOString().slice(0, 10),
-      lotNumber: newLot.trim() || `LOT-26-${Math.floor(100 + Math.random() * 900)}`,
-      expDate: newExp || '2027-12',
+      reconstitutedDate: localDateKey(new Date()),
+      lotNumber: newLot.trim(),
+      expDate: newExp.trim(),
       coaVerified: false,
       defaultDoseAmount: 250,
       defaultDoseUnit: 'mcg',
@@ -220,18 +243,22 @@ export const StackScreen: React.FC<StackScreenProps> = ({
                     <div className="space-y-1 text-[11px] text-emerald-900">
                       <div className="flex items-center justify-between font-mono-num">
                         <span>Purity:</span>
-                        <span className="font-bold">{v.coaPurity}</span>
+                        <span className="font-bold">{v.coaPurity || '—'}</span>
                       </div>
                       <div className="flex items-center justify-between">
                         <span>Lab:</span>
-                        <span className="font-medium truncate max-w-[160px]">{v.coaLab}</span>
+                        <span className="font-medium truncate max-w-[160px]">{v.coaLab || '—'}</span>
                       </div>
-                      <div className="flex items-center gap-2 pt-1">
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/90 border border-emerald-200 text-[10px] font-medium text-emerald-800">
-                          <CheckCircle2 className="w-3 h-3" /> Endotoxin Pass
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span>Endotoxin</span>
+                        <span className={resultClass(v.coaEndotoxin)}>
+                          {COA_RESULT_LABEL[v.coaEndotoxin ?? 'not-tested']}
                         </span>
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/90 border border-emerald-200 text-[10px] font-medium text-emerald-800">
-                          <CheckCircle2 className="w-3 h-3" /> Heavy Metals Pass
+                      </div>
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span>Heavy metals</span>
+                        <span className={resultClass(v.coaHeavyMetals)}>
+                          {COA_RESULT_LABEL[v.coaHeavyMetals ?? 'not-tested']}
                         </span>
                       </div>
                     </div>
@@ -401,6 +428,7 @@ export const StackScreen: React.FC<StackScreenProps> = ({
               onClick={() => {
                 setKlerosStatus('staked');
                 setBondUsdc(500);
+                setAgentRep(12);
               }}
               className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
             >
@@ -412,13 +440,14 @@ export const StackScreen: React.FC<StackScreenProps> = ({
 
       {/* Attach / Edit COA Modal */}
       {editingCoaVial && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
-          <form
-            onSubmit={handleSaveCoa}
-            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4"
-          >
+        <Modal
+          onClose={() => setEditingCoaVial(null)}
+          labelledBy="coa-modal-title"
+          className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4"
+        >
+          <form onSubmit={handleSaveCoa} className="space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">
+              <h3 id="coa-modal-title" className="text-base font-semibold text-slate-900">
                 COA Record · {editingCoaVial.name} ({editingCoaVial.lotNumber})
               </h3>
               <button
@@ -454,6 +483,33 @@ export const StackScreen: React.FC<StackScreenProps> = ({
               />
             </div>
 
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Endotoxin</label>
+                <select
+                  value={coaEndotoxinInput}
+                  onChange={(e) => setCoaEndotoxinInput(e.target.value as CoaResult)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                >
+                  <option value="not-tested">Not tested</option>
+                  <option value="pass">Pass</option>
+                  <option value="fail">Fail</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Heavy metals</label>
+                <select
+                  value={coaHeavyMetalsInput}
+                  onChange={(e) => setCoaHeavyMetalsInput(e.target.value as CoaResult)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                >
+                  <option value="not-tested">Not tested</option>
+                  <option value="pass">Pass</option>
+                  <option value="fail">Fail</option>
+                </select>
+              </div>
+            </div>
+
             <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
               <input
                 type="checkbox"
@@ -461,7 +517,7 @@ export const StackScreen: React.FC<StackScreenProps> = ({
                 onChange={(e) => setCoaVerifiedInput(e.target.checked)}
                 className="rounded accent-teal-600"
               />
-              Mark batch COA &amp; endotoxin check as verified
+              I have reviewed this certificate for the batch
             </label>
 
             <div className="flex justify-end gap-2 pt-2">
@@ -480,18 +536,19 @@ export const StackScreen: React.FC<StackScreenProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
 
       {/* Add Active Vial Modal */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
-          <form
-            onSubmit={handleCreateVial}
-            className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4"
-          >
+        <Modal
+          onClose={() => setShowAddModal(false)}
+          labelledBy="add-vial-title"
+          className="w-full max-w-md rounded-2xl bg-white border border-slate-200 shadow-2xl p-5 space-y-4"
+        >
+          <form onSubmit={handleCreateVial} className="space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-semibold text-slate-900">Add Reconstituted Vial</h3>
+              <h3 id="add-vial-title" className="text-base font-semibold text-slate-900">Add Reconstituted Vial</h3>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
@@ -575,7 +632,7 @@ export const StackScreen: React.FC<StackScreenProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </Modal>
       )}
     </div>
   );

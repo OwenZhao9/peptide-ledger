@@ -1,7 +1,9 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Activity, Calendar, CheckCircle2, Flame, Plus, Target, Upload } from 'lucide-react';
-import { INJECTION_SITES } from '../data/constants';
-import { DoseLogEntry, WellnessCheckIn } from '../types';
+import { INJECTION_SITES, calculateReconstitution, localDateKey } from '../data/constants';
+import { computeAdherence, computeCurrentStreak, getRecentDays } from '../lib/stats';
+import { DoseLogEntry, DoseUnit, Vial, WellnessCheckIn } from '../types';
+import { NumberInput } from './NumberInput';
 
 interface WearableRow {
   date: string;
@@ -9,6 +11,8 @@ interface WearableRow {
   hrvMs: number;
   rhr: number;
 }
+
+const WEARABLE_STORAGE_KEY = 'peptide_ledger_wearable_v1';
 
 const SAMPLE_WEARABLE_CSV = `date,sleep_score,hrv_ms,resting_hr
 2026-12-21,78,52,58
@@ -19,25 +23,55 @@ const SAMPLE_WEARABLE_CSV = `date,sleep_score,hrv_ms,resting_hr
 2026-12-26,86,62,55
 2026-12-27,89,67,53`;
 
-function parseWearableCsv(csvText: string): WearableRow[] {
-  const lines = csvText.trim().split(/\r?\n/);
+function parseWearableCsv(csvText: string): { rows: WearableRow[]; error?: string } {
+  const lines = csvText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (lines.length < 2) return { rows: [], error: 'CSV needs a header row and at least one data row.' };
+
+  const header = lines[0].toLowerCase().split(',').map((s) => s.trim());
+  const dateIdx = header.findIndex((h) => h.includes('date'));
+  const sleepIdx = header.findIndex((h) => h.includes('sleep'));
+  const hrvIdx = header.findIndex((h) => h.includes('hrv'));
+  const rhrIdx = header.findIndex((h) => h.includes('hr') && !h.includes('hrv'));
+  if (dateIdx < 0 || hrvIdx < 0) {
+    return { rows: [], error: 'Expected columns: date, sleep_score, hrv_ms, resting_hr.' };
+  }
+
   const rows: WearableRow[] = [];
   for (let i = 1; i < lines.length; i++) {
     const cols = lines[i].split(',').map((s) => s.trim());
-    if (cols.length >= 4) {
-      const sleepScore = Number(cols[1]);
-      const hrvMs = Number(cols[2]);
-      const rhr = Number(cols[3]);
-      if (!Number.isNaN(sleepScore) && !Number.isNaN(hrvMs)) {
-        rows.push({ date: cols[0], sleepScore, hrvMs, rhr: Number.isNaN(rhr) ? 56 : rhr });
-      }
-    }
+    const date = cols[dateIdx] ?? '';
+    const hrv = Number(cols[hrvIdx]);
+    const sleep = sleepIdx >= 0 ? Number(cols[sleepIdx]) : 0;
+    const rhr = rhrIdx >= 0 ? Number(cols[rhrIdx]) : NaN;
+    const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(new Date(date).getTime());
+    if (!dateOk || !Number.isFinite(hrv) || (sleepIdx >= 0 && !Number.isFinite(sleep))) continue;
+    rows.push({
+      date,
+      sleepScore: Number.isFinite(sleep) ? sleep : 0,
+      hrvMs: hrv,
+      rhr: Number.isFinite(rhr) ? rhr : 0,
+    });
   }
-  return rows;
+  return rows.length > 0 ? { rows } : { rows: [], error: 'No valid rows found. Check date (YYYY-MM-DD) and numeric columns.' };
+}
+
+function loadWearableRows(): WearableRow[] {
+  try {
+    const raw = localStorage.getItem(WEARABLE_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 interface AnalyticsScreenProps {
   logs: DoseLogEntry[];
+  vials: Vial[];
   wellness: WellnessCheckIn;
   onAddPastDose: (entry: DoseLogEntry) => void;
 }
@@ -51,81 +85,60 @@ const COMPOUND_HALF_LIFE_HOURS: Record<string, number> = {
 
 export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
   logs,
+  vials,
   wellness,
   onAddPastDose,
 }) => {
   const [selectedCompound, setSelectedCompound] = useState<'BPC-157' | 'TB-500' | 'GLP-1 Reference'>('TB-500');
   const [showPastForm, setShowPastForm] = useState(false);
-  const [pastName, setPastName] = useState('BPC-157');
+  const [pastVialId, setPastVialId] = useState(vials[0]?.id ?? '');
   const [pastAmount, setPastAmount] = useState(250);
-  const [wearableRows, setWearableRows] = useState<WearableRow[]>([]);
+  const [pastUnit, setPastUnit] = useState<DoseUnit>(vials[0]?.defaultDoseUnit ?? 'mcg');
+  const [pastDate, setPastDate] = useState(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return localDateKey(d);
+  });
+  const [csvMessage, setCsvMessage] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const [wearableRows, setWearableRows] = useState<WearableRow[]>(loadWearableRows);
   const csvInputRef = useRef<HTMLInputElement | null>(null);
 
-  const handleCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      setWearableRows(parseWearableCsv(String(reader.result || '')));
-    };
-    reader.readAsText(file);
-  };
+  useEffect(() => {
+    try {
+      localStorage.setItem(WEARABLE_STORAGE_KEY, JSON.stringify(wearableRows));
+    } catch {}
+  }, [wearableRows]);
 
-  // Build 28-day adherence heatmap cells
-  const heatmapDays = useMemo(() => {
-    const cells: { dayLabel: string; count: number; missed?: boolean }[] = [];
-    for (let i = 27; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 86400000);
-      const key = d.toISOString().slice(0, 10);
-      const dayLogs = logs.filter((l) => l.timestamp.slice(0, 10) === key && l.status === 'logged');
-      // Deterministic baseline pattern for earlier demo days + real logs for recent days
-      const demoFallback = i > 3 ? ((i * 7) % 5 === 0 ? 0 : ((i + 1) % 3) + 1) : 0;
-      const count = dayLogs.length > 0 ? dayLogs.length : demoFallback;
-      cells.push({
-        dayLabel: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
-        count,
-        missed: i > 0 && count === 0 && i % 9 === 0,
-      });
-    }
-    return cells;
-  }, [logs]);
+  const streakDays = useMemo(() => computeCurrentStreak(logs), [logs]);
+  const adherence = useMemo(() => computeAdherence(logs), [logs]);
+  const heatmapDays = useMemo(() => getRecentDays(logs, 28), [logs]);
 
-  // Modeled exponential decay curve over 72 hours (0h to 72h)
+  const relevantLogs = useMemo(
+    () =>
+      logs.filter(
+        (l) => l.status === 'logged' && l.peptideName.startsWith(selectedCompound.split(' ')[0])
+      ),
+    [logs, selectedCompound]
+  );
+
+  const halfLifeHours = COMPOUND_HALF_LIFE_HOURS[selectedCompound] ?? 24;
+
   const curvePoints = useMemo(() => {
     const halfLife = COMPOUND_HALF_LIFE_HOURS[selectedCompound] ?? 24;
     const now = Date.now();
-    const relevantLogs = logs.filter(
-      (l) => l.status === 'logged' && l.peptideName.startsWith(selectedCompound.split(' ')[0])
-    );
-
     const points: { hourOffset: number; level: number }[] = [];
     for (let h = -48; h <= 24; h += 2) {
       const t = now + h * 3600000;
       let total = 0;
-      // Add modeled contribution from each logged dose + one reference baseline pulse if empty
-      const sources =
-        relevantLogs.length > 0
-          ? relevantLogs
-          : [
-              {
-                timestamp: new Date(now - 36 * 3600000).toISOString(),
-                doseAmount: 1,
-              },
-            ];
-      for (const s of sources) {
+      for (const s of relevantLogs) {
         const dtHours = (t - new Date(s.timestamp).getTime()) / 3600000;
-        if (dtHours >= 0) {
-          total += Math.pow(0.5, dtHours / halfLife);
-        }
+        if (dtHours >= 0) total += Math.pow(0.5, dtHours / halfLife);
       }
       points.push({ hourOffset: h, level: total });
     }
     const maxLevel = Math.max(1, ...points.map((p) => p.level));
-    return points.map((p) => ({
-      ...p,
-      norm: p.level / maxLevel,
-    }));
-  }, [logs, selectedCompound]);
+    return points.map((p) => ({ ...p, norm: p.level / maxLevel }));
+  }, [relevantLogs, selectedCompound]);
 
   const svgPath = useMemo(() => {
     const w = 560;
@@ -141,18 +154,51 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
       .join(' ');
   }, [curvePoints]);
 
+  const handleCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = parseWearableCsv(String(reader.result || ''));
+      if (result.error) {
+        setCsvMessage({ tone: 'error', text: result.error });
+        return;
+      }
+      setWearableRows(result.rows);
+      setCsvMessage({ tone: 'ok', text: `Imported ${result.rows.length} wearable rows.` });
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
+  const loadSampleCsv = () => {
+    const result = parseWearableCsv(SAMPLE_WEARABLE_CSV);
+    setWearableRows(result.rows);
+    setCsvMessage({ tone: 'ok', text: `Loaded ${result.rows.length} sample rows (illustrative data).` });
+  };
+
   const handlePastSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    onAddPastDose({
-      id: `log-${Date.now()}`,
-      vialId: 'vial-bpc',
-      peptideName: pastName,
+    const vial = vials.find((v) => v.id === pastVialId);
+    if (!vial || !Number.isFinite(pastAmount) || pastAmount <= 0 || !pastDate) return;
+    const calc = calculateReconstitution({
+      vialMg: vial.totalMg,
+      waterMl: vial.waterMl,
       doseAmount: pastAmount,
-      doseUnit: 'mcg',
-      drawUnits: 10,
-      drawMl: 0.1,
-      siteId: 'ab_ul',
-      timestamp: new Date(Date.now() - 86400000).toISOString(),
+      doseUnit: pastUnit,
+      syringeId: vial.syringeId,
+    });
+    const ts = new Date(`${pastDate}T12:00:00`);
+    if (Number.isNaN(ts.getTime())) return;
+    onAddPastDose({
+      id: `log-past-${Date.now()}`,
+      vialId: vial.id,
+      peptideName: vial.name,
+      doseAmount: pastAmount,
+      doseUnit: pastUnit,
+      drawUnits: Number(calc.drawUnits.toFixed(1)),
+      drawMl: Number(calc.drawMl.toFixed(3)),
+      timestamp: ts.toISOString(),
       status: 'logged',
     });
     setShowPastForm(false);
@@ -168,7 +214,9 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           </div>
           <div>
             <div className="text-xs text-slate-500">Current Streak</div>
-            <div className="text-2xl font-mono-num font-bold text-slate-900">6 days</div>
+            <div className="text-2xl font-mono-num font-bold text-slate-900">
+              {streakDays} {streakDays === 1 ? 'day' : 'days'}
+            </div>
           </div>
         </div>
 
@@ -177,8 +225,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
             <Target className="w-5 h-5" />
           </div>
           <div>
-            <div className="text-xs text-slate-500">On-Time Adherence</div>
-            <div className="text-2xl font-mono-num font-bold text-slate-900">93%</div>
+            <div className="text-xs text-slate-500">Logged vs Skipped</div>
+            <div className="text-2xl font-mono-num font-bold text-slate-900">
+              {adherence.adherencePct === null ? '—' : `${adherence.adherencePct}%`}
+            </div>
           </div>
         </div>
 
@@ -189,13 +239,13 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           <div>
             <div className="text-xs text-slate-500">Logged Entries</div>
             <div className="text-2xl font-mono-num font-bold text-slate-900">
-              {18 + logs.length} doses
+              {adherence.loggedCount} {adherence.loggedCount === 1 ? 'dose' : 'doses'}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Half-Life Modeled Curve + Wellness Overlay */}
+      {/* Half-Life Modeled Curve */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -206,7 +256,8 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
               </h3>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Mathematical exponential decay model (t½ = {COMPOUND_HALF_LIFE_HOURS[selectedCompound]}h) paired with today&apos;s wellness check-in
+              Illustrative exponential decay model (t½ = {halfLifeHours}h) built only from your logged
+              entries for this compound
             </p>
           </div>
 
@@ -227,43 +278,37 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           </div>
         </div>
 
-        <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-4">
-          <svg viewBox="0 0 560 165" className="w-full h-44 overflow-visible">
-            {/* Gridlines */}
-            {[30, 75, 120].map((y) => (
-              <line
-                key={y}
-                x1="16"
-                y1={y}
-                x2="544"
-                y2={y}
-                stroke="#E2E8F0"
-                strokeDasharray="4 4"
+        {relevantLogs.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center text-xs text-slate-500">
+            No logged {selectedCompound} entries yet. Log a dose to see its modeled decay curve.
+          </div>
+        ) : (
+          <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-4">
+            <svg viewBox="0 0 560 165" className="w-full h-44 overflow-visible">
+              {[30, 75, 120].map((y) => (
+                <line key={y} x1="16" y1={y} x2="544" y2={y} stroke="#E2E8F0" strokeDasharray="4 4" />
+              ))}
+              <line x1="368" y1="12" x2="368" y2="145" stroke="#94A3B8" strokeDasharray="3 3" />
+              <text x="368" y="160" textAnchor="middle" fontSize="10" fill="#475569" fontFamily="JetBrains Mono">
+                NOW
+              </text>
+              <text x="16" y="160" fontSize="10" fill="#475569" fontFamily="JetBrains Mono">
+                -48h
+              </text>
+              <text x="544" y="160" textAnchor="end" fontSize="10" fill="#475569" fontFamily="JetBrains Mono">
+                +24h
+              </text>
+              <path
+                d={svgPath}
+                fill="none"
+                stroke="#0D9488"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
               />
-            ))}
-            {/* "Now" vertical marker at 48h/72h = x=368 */}
-            <line x1="368" y1="12" x2="368" y2="145" stroke="#94A3B8" strokeDasharray="3 3" />
-            <text x="368" y="158" textAnchor="middle" fontSize="10" fill="#64748B" fontFamily="JetBrains Mono">
-              NOW
-            </text>
-            <text x="16" y="158" fontSize="10" fill="#94A3B8" fontFamily="JetBrains Mono">
-              -48h
-            </text>
-            <text x="544" y="158" textAnchor="end" fontSize="10" fill="#94A3B8" fontFamily="JetBrains Mono">
-              +24h
-            </text>
-
-            {/* Decay Curve */}
-            <path
-              d={svgPath}
-              fill="none"
-              stroke="#0D9488"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
+            </svg>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200/70 rounded-xl px-4 py-2.5">
           <span className="text-slate-600">
@@ -275,10 +320,10 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           </span>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => setWearableRows(parseWearableCsv(SAMPLE_WEARABLE_CSV))}
+              onClick={loadSampleCsv}
               className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-700 cursor-pointer"
             >
-              Load Sample Wearable CSV
+              Load Sample CSV
             </button>
             <button
               onClick={() => csvInputRef.current?.click()}
@@ -297,31 +342,34 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           </div>
         </div>
 
+        {csvMessage && (
+          <div
+            className={`text-xs rounded-lg px-3 py-2 border ${
+              csvMessage.tone === 'ok'
+                ? 'text-teal-800 bg-teal-50 border-teal-200'
+                : 'text-rose-700 bg-rose-50 border-rose-200'
+            }`}
+          >
+            {csvMessage.text}
+          </div>
+        )}
+
         {wearableRows.length > 0 && (
           <div className="rounded-xl border border-teal-200/80 bg-teal-50/50 p-3.5 space-y-2">
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-teal-950">
-                Imported Wearable Recovery ({wearableRows.length} days)
+                Wearable Recovery ({wearableRows.length} days)
               </span>
               <span className="font-mono-num text-[11px] text-teal-800">
-                Avg HRV:{' '}
-                {(
-                  wearableRows.reduce((a, b) => a + b.hrvMs, 0) / wearableRows.length
-                ).toFixed(0)}{' '}
-                ms · Avg Sleep:{' '}
-                {(
-                  wearableRows.reduce((a, b) => a + b.sleepScore, 0) / wearableRows.length
-                ).toFixed(0)}
-                /100
+                Avg HRV: {(wearableRows.reduce((a, b) => a + b.hrvMs, 0) / wearableRows.length).toFixed(0)} ms
+                {' · '}Avg Sleep:{' '}
+                {(wearableRows.reduce((a, b) => a + b.sleepScore, 0) / wearableRows.length).toFixed(0)}/100
               </span>
             </div>
             <div className="grid grid-cols-7 gap-1.5">
               {wearableRows.slice(-7).map((r) => (
-                <div
-                  key={r.date}
-                  className="bg-white border border-teal-100 rounded-lg p-1.5 text-center"
-                >
-                  <div className="text-[9px] text-slate-400 font-mono-num">{r.date.slice(5)}</div>
+                <div key={r.date} className="bg-white border border-teal-100 rounded-lg p-1.5 text-center">
+                  <div className="text-[9px] text-slate-500 font-mono-num">{r.date.slice(5)}</div>
                   <div className="text-xs font-mono-num font-bold text-teal-700">{r.hrvMs}ms</div>
                   <div className="text-[10px] font-mono-num text-slate-500">S:{r.sleepScore}</div>
                 </div>
@@ -339,9 +387,9 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
               <Calendar className="w-4 h-4 text-teal-600" />
               <h3 className="text-sm font-semibold text-slate-900">28-Day Adherence</h3>
             </div>
-            <div className="flex items-center gap-1.5 text-[10px] text-slate-400">
+            <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
               <span>Less</span>
-              <span className="w-2.5 h-2.5 rounded-xs bg-slate-100 border border-slate-200" />
+              <span className="w-2.5 h-2.5 rounded-xs bg-slate-200 border border-slate-300" />
               <span className="w-2.5 h-2.5 rounded-xs bg-teal-200" />
               <span className="w-2.5 h-2.5 rounded-xs bg-teal-500" />
               <span className="w-2.5 h-2.5 rounded-xs bg-teal-700" />
@@ -350,27 +398,29 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           </div>
 
           <div className="grid grid-cols-7 gap-2 pt-1">
-            {heatmapDays.map((cell, idx) => {
-              const bg = cell.missed
-                ? 'bg-rose-100 border-rose-300 text-rose-700'
-                : cell.count >= 3
+            {heatmapDays.map((cell) => {
+              const bg =
+                cell.logged >= 3
                   ? 'bg-teal-700 border-teal-700 text-white'
-                  : cell.count === 2
+                  : cell.logged === 2
                     ? 'bg-teal-500 border-teal-500 text-white'
-                    : cell.count === 1
+                    : cell.logged === 1
                       ? 'bg-teal-200 border-teal-300 text-teal-950'
-                      : 'bg-slate-100 border-slate-200 text-slate-400';
+                      : cell.skipped > 0
+                        ? 'bg-rose-100 border-rose-300 text-rose-700'
+                        : 'bg-slate-100 border-slate-200 text-slate-400';
               return (
                 <div
-                  key={idx}
-                  title={`${cell.dayLabel}: ${cell.count} logged`}
+                  key={cell.key}
+                  title={`${cell.dayLabel}: ${cell.logged} logged, ${cell.skipped} skipped`}
                   className={`h-8 rounded-lg border flex items-center justify-center text-[10px] font-mono-num font-semibold ${bg}`}
                 >
-                  {cell.count > 0 ? cell.count : cell.missed ? '×' : '·'}
+                  {cell.logged > 0 ? cell.logged : cell.skipped > 0 ? '×' : '·'}
                 </div>
               );
             })}
           </div>
+          <p className="text-[11px] text-slate-500">× marks a day with only skipped entries.</p>
         </div>
 
         <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3">
@@ -378,32 +428,60 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
             <h3 className="text-sm font-semibold text-slate-900">Recent Dose History</h3>
             <button
               onClick={() => setShowPastForm(!showPastForm)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+              disabled={vials.length === 0}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-slate-700 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Add Past Dose
             </button>
           </div>
 
-          {showPastForm && (
+          {showPastForm && vials.length > 0 && (
             <form
               onSubmit={handlePastSubmit}
               className="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3"
             >
-              <input
-                type="text"
-                value={pastName}
-                onChange={(e) => setPastName(e.target.value)}
-                className="flex-1 min-w-[120px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
-                placeholder="Compound"
-              />
-              <input
-                type="number"
+              <select
+                value={pastVialId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setPastVialId(id);
+                  const v = vials.find((x) => x.id === id);
+                  if (v) {
+                    setPastUnit(v.defaultDoseUnit);
+                    setPastAmount(v.defaultDoseAmount);
+                  }
+                }}
+                className="min-w-[110px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+              >
+                {vials.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.name}
+                  </option>
+                ))}
+              </select>
+              <NumberInput
                 value={pastAmount}
-                onChange={(e) => setPastAmount(Number(e.target.value))}
-                className="w-24 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono-num"
+                min={0}
+                onValueChange={setPastAmount}
+                ariaLabel="Past dose amount"
+                className="w-20 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono-num"
               />
-              <span className="text-xs text-slate-500">mcg (yesterday)</span>
+              <select
+                value={pastUnit}
+                onChange={(e) => setPastUnit(e.target.value as DoseUnit)}
+                className="rounded-lg border border-slate-200 bg-white px-1.5 py-1.5 text-xs"
+              >
+                <option value="mcg">mcg</option>
+                <option value="mg">mg</option>
+                <option value="IU">IU</option>
+              </select>
+              <input
+                type="date"
+                value={pastDate}
+                onChange={(e) => setPastDate(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-mono-num"
+              />
               <button
                 type="submit"
                 className="px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold cursor-pointer"
@@ -413,10 +491,16 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
             </form>
           )}
 
+
           <div className="divide-y divide-slate-100 max-h-60 overflow-y-auto">
+            {logs.length === 0 && (
+              <p className="text-xs text-slate-500 py-3">No dose entries yet.</p>
+            )}
             {logs.map((log) => {
-              const siteLabel =
-                INJECTION_SITES.find((s) => s.id === log.siteId)?.shortLabel ?? log.siteId;
+              const siteLabel = log.siteId
+                ? INJECTION_SITES.find((s) => s.id === log.siteId)?.shortLabel ?? log.siteId
+                : 'None';
+              const ts = new Date(log.timestamp);
               return (
                 <div key={log.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
                   <div>
@@ -427,7 +511,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                       </span>
                     </div>
                     <div className="text-[11px] text-slate-500 font-mono-num">
-                      {new Date(log.timestamp).toLocaleString('en-US', {
+                      {ts.toLocaleString('en-US', {
                         month: 'short',
                         day: 'numeric',
                         hour: '2-digit',
@@ -436,8 +520,14 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
                       · {log.drawUnits.toFixed(1)} U
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-medium text-[11px]">
-                    {siteLabel}
+                  <span
+                    className={`px-2 py-0.5 rounded-md font-medium text-[11px] ${
+                      log.status === 'skipped'
+                        ? 'bg-rose-50 text-rose-700'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {log.status === 'skipped' ? 'Skipped' : siteLabel}
                   </span>
                 </div>
               );

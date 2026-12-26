@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { Download, KeyRound, Lock, RotateCcw, Trash2, Upload } from 'lucide-react';
+import type { ImportResult } from '../lib/useLedger';
 import { AiConfig } from '../types';
 
 interface SettingsScreenProps {
   aiConfig: AiConfig;
   onUpdateAiConfig: (next: AiConfig) => void;
   onExportJson: () => void;
-  onImportJson: (raw: string) => boolean;
+  onImportJson: (raw: string) => ImportResult;
   onResetDemo: () => void;
   onClearAll: () => void;
 }
@@ -21,16 +22,24 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 }) => {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [statusMsg, setStatusMsg] = useState('');
+  const [statusTone, setStatusTone] = useState<'ok' | 'error'>('ok');
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const ok = onImportJson(String(reader.result || ''));
-      setStatusMsg(ok ? 'Backup imported successfully.' : 'Invalid JSON backup file.');
+      const result = onImportJson(String(reader.result || ''));
+      if (result.ok) {
+        setStatusTone('ok');
+        setStatusMsg('Backup imported successfully.');
+      } else {
+        setStatusTone('error');
+        setStatusMsg(`Import failed: ${result.error || 'invalid backup file'}`);
+      }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   return (
@@ -75,7 +84,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           <button
             onClick={() => {
               onResetDemo();
-              setStatusMsg('Sample demo data restored.');
+              setStatusTone('ok');
+              setStatusMsg('Sample demo data restored. API key kept.');
             }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
           >
@@ -85,8 +95,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
 
           <button
             onClick={() => {
+              const confirmed = window.confirm(
+                'Clear all local data, including the saved AI API key? This cannot be undone.'
+              );
+              if (!confirmed) return;
               onClearAll();
-              setStatusMsg('All local data cleared.');
+              setStatusTone('ok');
+              setStatusMsg('All local data and API key cleared.');
             }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-semibold cursor-pointer"
           >
@@ -95,8 +110,18 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           </button>
         </div>
 
+        <p className="text-[11px] text-slate-500">
+          JSON backups include vials, unopened stock, scheduled doses, dose logs and wellness check-ins. API keys are never exported.
+        </p>
+
         {statusMsg && (
-          <div className="text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg px-3 py-2">
+          <div
+            className={`text-xs font-medium rounded-lg px-3 py-2 border ${
+              statusTone === 'ok'
+                ? 'text-teal-700 bg-teal-50 border-teal-200'
+                : 'text-rose-700 bg-rose-50 border-rose-200'
+            }`}
+          >
             {statusMsg}
           </div>
         )}

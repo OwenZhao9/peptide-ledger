@@ -10,13 +10,16 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { calculateReconstitution, daysSince, SYRINGE_SPECS } from '../data/constants';
-import { DoseUnit, ScheduledDose, Vial, WellnessCheckIn } from '../types';
+import { calculateReconstitution, daysSince, localDateKey, SYRINGE_SPECS } from '../data/constants';
+import { getRecentDays } from '../lib/stats';
+import { DoseLogEntry, DoseUnit, ScheduledDose, Vial, WellnessCheckIn } from '../types';
+import { NumberInput } from './NumberInput';
 import { SyringeGauge } from './SyringeGauge';
 
 interface TodayScreenProps {
   vials: Vial[];
   schedule: ScheduledDose[];
+  logs: DoseLogEntry[];
   wellness: WellnessCheckIn;
   onOpenLogModal: (dose: ScheduledDose) => void;
   onSnoozeDose: (doseId: string) => void;
@@ -25,19 +28,10 @@ interface TodayScreenProps {
   onUpdateWellness: (next: WellnessCheckIn) => void;
 }
 
-const WEEK_DAYS = [
-  { label: 'M', done: true },
-  { label: 'T', done: true },
-  { label: 'W', done: true },
-  { label: 'T', done: true },
-  { label: 'F', done: true },
-  { label: 'S', done: true },
-  { label: 'S', done: false, today: true },
-];
-
 export const TodayScreen: React.FC<TodayScreenProps> = ({
   vials,
   schedule,
+  logs,
   wellness,
   onOpenLogModal,
   onSnoozeDose,
@@ -49,36 +43,48 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
   const [showAddSchedule, setShowAddSchedule] = useState(false);
   const [schVialId, setSchVialId] = useState(vials[0]?.id ?? '');
   const [schTime, setSchTime] = useState('08:00 AM');
-  const [schDose, setSchDose] = useState(250);
-  const [schUnit, setSchUnit] = useState<DoseUnit>('mcg');
+  const [schDose, setSchDose] = useState(vials[0]?.defaultDoseAmount ?? 250);
+  const [schUnit, setSchUnit] = useState<DoseUnit>(vials[0]?.defaultDoseUnit ?? 'mcg');
   const [schFreq, setSchFreq] = useState('Daily');
+  const [schError, setSchError] = useState('');
+
+  const activeVial = vials.find((x) => x.id === schVialId) ?? vials[0];
 
   const handleCreateSchedule = (e: React.FormEvent) => {
     e.preventDefault();
-    const v = vials.find((x) => x.id === schVialId) || vials[0];
-    if (!v) return;
+    if (!activeVial) return;
+    if (!Number.isFinite(schDose) || schDose <= 0) {
+      setSchError('Enter a dose amount greater than zero.');
+      return;
+    }
+    if (!schTime.trim()) {
+      setSchError('Enter a time label.');
+      return;
+    }
     const calc = calculateReconstitution({
-      vialMg: v.totalMg,
-      waterMl: v.waterMl,
+      vialMg: activeVial.totalMg,
+      waterMl: activeVial.waterMl,
       doseAmount: schDose,
       doseUnit: schUnit,
-      syringeId: v.syringeId,
+      syringeId: activeVial.syringeId,
     });
     onAddSchedule({
       id: `sch-${Date.now()}`,
-      vialId: v.id,
-      peptideName: `${v.name} (${schFreq})`,
-      shortCode: v.shortCode,
-      color: v.color,
-      timeLabel: schTime,
+      vialId: activeVial.id,
+      peptideName: activeVial.name,
+      shortCode: activeVial.shortCode,
+      color: activeVial.color,
+      timeLabel: schTime.trim(),
       countdownText: `Scheduled · ${schFreq}`,
+      frequency: schFreq,
       doseAmount: schDose,
       doseUnit: schUnit,
       drawUnits: Number(calc.drawUnits.toFixed(1)),
       drawMl: Number(calc.drawMl.toFixed(3)),
-      syringeId: v.syringeId,
+      syringeId: activeVial.syringeId,
       status: 'upcoming',
     });
+    setSchError('');
     setShowAddSchedule(false);
   };
 
@@ -86,11 +92,15 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
   const completedCount = schedule.filter((d) => d.status === 'logged').length;
 
   // Dynamic vial alerts (low remaining < 30% OR reconstituted >= 21 days)
-  const alertVial = vials.find(
+  const alertVials = vials.filter(
     (v) => v.remainingMg / v.totalMg <= 0.3 || daysSince(v.reconstitutedDate) >= 21
   );
 
+  const weekDays = getRecentDays(logs, 7);
+  const todayKey = localDateKey(new Date());
+
   const handleSaveWellness = () => {
+    onUpdateWellness({ ...wellness, date: todayKey });
     setSavedToast(true);
     setTimeout(() => setSavedToast(false), 1800);
   };
@@ -119,45 +129,56 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
 
         {/* 7-day strip */}
         <div className="flex items-center gap-1.5 self-start sm:self-center bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
-          {WEEK_DAYS.map((day, idx) => (
-            <div key={idx} className="flex flex-col items-center gap-1 w-7">
-              <span className="text-[10px] font-medium text-slate-400">{day.label}</span>
-              <div
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold transition-colors ${
-                  day.done
-                    ? 'bg-teal-600 text-white'
-                    : day.today
-                      ? 'border-2 border-teal-600 text-teal-700 bg-teal-50'
-                      : 'bg-slate-200 text-slate-500'
-                }`}
-              >
-                {day.done ? <Check className="w-3.5 h-3.5" /> : '•'}
+          {weekDays.map((day) => {
+            const done = day.logged > 0;
+            const isToday = day.key === todayKey;
+            return (
+              <div key={day.key} className="flex flex-col items-center gap-1 w-7" title={`${day.dayLabel}: ${day.logged} logged`}>
+                <span className="text-[10px] font-medium text-slate-500">{day.weekdayLabel}</span>
+                <div
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold transition-colors ${
+                    done
+                      ? 'bg-teal-600 text-white'
+                      : isToday
+                        ? 'border-2 border-teal-600 text-teal-700 bg-teal-50'
+                        : day.skipped > 0
+                          ? 'bg-rose-100 text-rose-600'
+                          : 'bg-slate-200 text-slate-500'
+                  }`}
+                >
+                  {done ? <Check className="w-3.5 h-3.5" /> : day.skipped > 0 ? '×' : '·'}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       {/* Low Supply / 28-Day Stability Banner */}
-      {alertVial && (
-        <div className="flex items-start sm:items-center justify-between gap-3 bg-amber-50/90 border border-amber-200 rounded-xl px-4 py-3 text-amber-900">
-          <div className="flex items-start sm:items-center gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5 sm:mt-0" />
-            <div className="text-xs sm:text-sm">
-              <span className="font-semibold">{alertVial.name}</span> ({alertVial.lotNumber}):{' '}
-              <span className="font-mono-num font-medium">
-                {alertVial.remainingMg.toFixed(2)} / {alertVial.totalMg} mg
-              </span>{' '}
-              left · Reconstituted{' '}
-              <span className="font-mono-num font-medium">
-                {daysSince(alertVial.reconstitutedDate)}d
-              </span>{' '}
-              ago (28-day cold-storage window).
-            </div>
-          </div>
-          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 shrink-0">
-            Vial Alert
-          </span>
+      {alertVials.length > 0 && (
+        <div className="bg-amber-50/90 border border-amber-200 rounded-xl px-4 py-3 text-amber-900 space-y-2">
+          {alertVials.map((v) => {
+            const isOld = daysSince(v.reconstitutedDate) >= 21;
+            const isLow = v.remainingMg / v.totalMg <= 0.3;
+            return (
+              <div key={v.id} className="flex items-center justify-between gap-3 text-xs sm:text-sm">
+                <div className="flex items-center gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <span>
+                    <span className="font-semibold">{v.name}</span>
+                    {v.lotNumber ? ` (${v.lotNumber})` : ''}:{' '}
+                    <span className="font-mono-num font-medium">
+                      {v.remainingMg.toFixed(2)} / {v.totalMg} mg
+                    </span>{' '}
+                    left · Mixed {daysSince(v.reconstitutedDate)}d ago
+                  </span>
+                </div>
+                <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 shrink-0">
+                  {isOld && isLow ? 'Low + 28d window' : isOld ? '28d window' : 'Low supply'}
+                </span>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -272,8 +293,15 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                 className="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-2"
               >
                 <select
-                  value={schVialId}
-                  onChange={(e) => setSchVialId(e.target.value)}
+                  value={activeVial?.id ?? ''}
+                  onChange={(e) => {
+                    const v = vials.find((x) => x.id === e.target.value);
+                    setSchVialId(e.target.value);
+                    if (v) {
+                      setSchDose(v.defaultDoseAmount);
+                      setSchUnit(v.defaultDoseUnit);
+                    }
+                  }}
                   className="col-span-2 sm:col-span-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs"
                 >
                   {vials.map((v) => (
@@ -290,11 +318,11 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                   className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-mono-num"
                 />
                 <div className="flex gap-1">
-                  <input
-                    type="number"
-                    step="any"
+                  <NumberInput
                     value={schDose}
-                    onChange={(e) => setSchDose(Number(e.target.value))}
+                    min={0}
+                    onValueChange={setSchDose}
+                    ariaLabel="Scheduled dose amount"
                     className="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-mono-num"
                   />
                   <select
@@ -325,6 +353,11 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                     Add
                   </button>
                 </div>
+                {schError && (
+                  <p className="col-span-2 sm:col-span-4 text-[11px] font-medium text-rose-600">
+                    {schError}
+                  </p>
+                )}
               </form>
             )}
 

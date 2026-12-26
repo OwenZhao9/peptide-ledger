@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { BookOpen, FileSearch, Send, ShieldAlert, Sparkles, Upload } from 'lucide-react';
 import { COMPOUND_REFERENCES } from '../data/constants';
+import { requestChatCompletion } from '../lib/ai';
+import { parseCoaText } from '../lib/coa';
 import { AiConfig } from '../types';
 
 interface ScienceScreenProps {
@@ -8,7 +10,8 @@ interface ScienceScreenProps {
   onGoSettings: () => void;
 }
 
-const SAMPLE_COA_TEXT = `CERTIFICATE OF ANALYSIS — JANOSHIK ANALYTICAL
+const SAMPLE_COA_TEXT = `SAMPLE CERTIFICATE - illustrative only, not a real lab report
+CERTIFICATE OF ANALYSIS - JANOSHIK ANALYTICAL
 Sample: BPC-157 Lyophilized Powder
 Batch / Lot: LOT-26A-119
 Test Method: RP-HPLC / Mass Spectrometry
@@ -17,31 +20,19 @@ Average Mass: 5.14 mg / vial
 Endotoxins: < 0.05 EU/mg (PASS)
 Heavy Metals (Pb, As, Hg, Cd): Within USP <232> limits (PASS)`;
 
-function runOfflineCoaParser(text: string) {
-  const purityMatch = text.match(/(\d{2}(?:\.\d{1,2})?)\s*%/);
-  const lotMatch = text.match(/(?:Batch|Lot)[^:\n]*:\s*([A-Za-z0-9\-_]+)/i);
-  const massMatch = text.match(/(\d+(?:\.\d+)?)\s*mg/i);
-  const hasEndotoxinPass = /endotoxin.*pass|eu\/mg/i.test(text);
-  const hasHeavyMetalPass = /heavy\s*metal.*pass|usp/i.test(text);
-
-  return {
-    purity: purityMatch ? `${purityMatch[1]}%` : 'Not detected',
-    lot: lotMatch ? lotMatch[1] : 'Not detected',
-    mass: massMatch ? `${massMatch[1]} mg` : 'Not detected',
-    endotoxin: hasEndotoxinPass ? 'Pass indicator found' : 'Not specified',
-    heavyMetals: hasHeavyMetalPass ? 'Pass indicator found' : 'Not specified',
-  };
-}
+const runOfflineCoaParser = parseCoaText;
 
 export const ScienceScreen: React.FC<ScienceScreenProps> = ({ aiConfig, onGoSettings }) => {
   const [coaInput, setCoaInput] = useState(SAMPLE_COA_TEXT);
   const [parsedResult, setParsedResult] = useState(() => runOfflineCoaParser(SAMPLE_COA_TEXT));
   const [coaParseMode, setCoaParseMode] = useState<'offline' | 'ai'>('offline');
   const [coaLoading, setCoaLoading] = useState(false);
+  const [coaAiError, setCoaAiError] = useState('');
   const coaFileRef = useRef<HTMLInputElement | null>(null);
 
   const [question, setQuestion] = useState('');
   const [aiAnswer, setAiAnswer] = useState<string>('');
+  const [aiError, setAiError] = useState('');
   const [loadingAi, setLoadingAi] = useState(false);
 
   const handleCoaFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -61,51 +52,36 @@ export const ScienceScreen: React.FC<ScienceScreenProps> = ({ aiConfig, onGoSett
     const offline = runOfflineCoaParser(coaInput);
     setParsedResult(offline);
     setCoaParseMode('offline');
+    setCoaAiError('');
 
     if (!aiConfig.apiKey.trim()) return;
     setCoaLoading(true);
     try {
-      const baseUrl =
-        aiConfig.provider === 'openrouter'
-          ? 'https://openrouter.ai/api/v1/chat/completions'
-          : aiConfig.provider === 'deepseek'
-            ? 'https://api.deepseek.com/v1/chat/completions'
-            : 'https://api.openai.com/v1/chat/completions';
-
-      const res = await fetch(baseUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${aiConfig.apiKey.trim()}`,
+      const raw = await requestChatCompletion(aiConfig, [
+        {
+          role: 'system',
+          content:
+            'You extract fields from a certificate of analysis. Reply with strict JSON only, keys: purity, lot, mass, endotoxin, heavyMetals. Copy values only if they appear verbatim in the text. If a field is absent, return "Not detected". Never guess, never compute, never evaluate quality, never give dosing advice.',
         },
-        body: JSON.stringify({
-          model: aiConfig.model || 'gpt-4o-mini',
-          messages: [
-            {
-              role: 'system',
-              content:
-                'Extract COA lab certificate fields as strict JSON with keys: purity, lot, mass, endotoxin, heavyMetals. Keep values concise.',
-            },
-            { role: 'user', content: coaInput },
-          ],
-        }),
-      });
-      const data = await res.json();
-      const raw = data?.choices?.[0]?.message?.content || '';
+        { role: 'user', content: coaInput },
+      ]);
       const jsonMatch = raw.match(/\{[\s\S]*\}/);
-      if (jsonMatch) {
-        const parsed = JSON.parse(jsonMatch[0]);
-        setParsedResult({
-          purity: parsed.purity || offline.purity,
-          lot: parsed.lot || offline.lot,
-          mass: parsed.mass || offline.mass,
-          endotoxin: parsed.endotoxin || offline.endotoxin,
-          heavyMetals: parsed.heavyMetals || offline.heavyMetals,
-        });
-        setCoaParseMode('ai');
-      }
-    } catch {
-      // Keep offline parsed result on network error
+      if (!jsonMatch) throw new Error('AI reply did not contain JSON.');
+      const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
+      const pick = (key: string, fallback: string) =>
+        typeof parsed[key] === 'string' && String(parsed[key]).trim()
+          ? String(parsed[key]).trim()
+          : fallback;
+      setParsedResult({
+        purity: pick('purity', offline.purity),
+        lot: pick('lot', offline.lot),
+        mass: pick('mass', offline.mass),
+        endotoxin: pick('endotoxin', offline.endotoxin),
+        heavyMetals: pick('heavyMetals', offline.heavyMetals),
+      });
+      setCoaParseMode('ai');
+    } catch (err) {
+      setCoaAiError(err instanceof Error ? err.message : 'AI extraction failed.');
     } finally {
       setCoaLoading(false);
     }
@@ -114,47 +90,27 @@ export const ScienceScreen: React.FC<ScienceScreenProps> = ({ aiConfig, onGoSett
   const handleAskScience = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!question.trim()) return;
-
+    setAiError('');
     if (!aiConfig.apiKey.trim()) {
-      setAiAnswer(
-        'No API key configured. Add an OpenAI / OpenRouter / DeepSeek key in Settings to run live literature Q&A directly from your browser. Meanwhile, check the peer-reviewed reference cards on the left.'
+      setAiError(
+        'No API key configured. Add an OpenAI / OpenRouter / DeepSeek key in Settings to run live literature Q&A; the reference cards and offline COA parser work without a key.'
       );
       return;
     }
-
     setLoadingAi(true);
     setAiAnswer('');
     try {
-      const baseUrl =
-        aiConfig.provider === 'openrouter'
-          ? 'https://openrouter.ai/api/v1/chat/completions'
-          : aiConfig.provider === 'deepseek'
-            ? 'https://api.deepseek.com/v1/chat/completions'
-            : 'https://api.openai.com/v1/chat/completions';
-
-      const res = await fetch(baseUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${aiConfig.apiKey.trim()}`,
+      const content = await requestChatCompletion(aiConfig, [
+        {
+          role: 'system',
+          content:
+            'You are an objective scientific literature assistant for PeptideLedger. Explain mechanisms, half-life, storage stability and clinical vs preclinical evidence levels concisely. STRICT RULES: never recommend human dosages, never prescribe protocols, never suggest vendors, never invent citations.',
         },
-        body: JSON.stringify({
-          model: aiConfig.model || 'gpt-4o-mini',
-          messages: [
-            {
-              role: 'system',
-              content:
-                'You are an objective scientific literature assistant for PeptideLedger. Explain mechanisms, half-life, storage stability, and clinical vs preclinical evidence levels concisely. STRICT SAFETY RULE: Never recommend human dosages, never prescribe protocols, and never suggest vendors.',
-            },
-            { role: 'user', content: question },
-          ],
-        }),
-      });
-      const data = await res.json();
-      const content = data?.choices?.[0]?.message?.content;
-      setAiAnswer(content || JSON.stringify(data));
+        { role: 'user', content: question },
+      ]);
+      setAiAnswer(content);
     } catch (err) {
-      setAiAnswer(`Request error: ${err instanceof Error ? err.message : 'Unknown error'}`);
+      setAiError(err instanceof Error ? err.message : 'Request failed.');
     } finally {
       setLoadingAi(false);
     }
@@ -276,6 +232,12 @@ export const ScienceScreen: React.FC<ScienceScreenProps> = ({ aiConfig, onGoSett
                   : 'Extract Quality Fields'}
             </button>
 
+            {coaAiError && (
+              <p className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5">
+                AI extraction error: {coaAiError}. Offline parser result is shown below.
+              </p>
+            )}
+
             <div className="grid grid-cols-2 gap-2 text-xs bg-emerald-50/60 border border-emerald-200/70 rounded-xl p-3">
               <div>
                 <div className="text-[10px] text-slate-500">Purity</div>
@@ -328,6 +290,12 @@ export const ScienceScreen: React.FC<ScienceScreenProps> = ({ aiConfig, onGoSett
                 {loadingAi ? '...' : 'Ask'}
               </button>
             </form>
+
+            {aiError && (
+              <div className="rounded-xl bg-rose-50 border border-rose-200 p-3 text-xs text-rose-800 leading-relaxed">
+                {aiError}
+              </div>
+            )}
 
             {aiAnswer && (
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 leading-relaxed whitespace-pre-wrap">

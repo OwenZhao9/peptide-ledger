@@ -114,7 +114,9 @@ export function getSuggestedSite(logs: DoseLogEntry[]): {
   recentIds: InjectionSiteId[];
 } {
   const recentLogs = logs.filter((l) => l.status === 'logged').slice(0, 4);
-  const recentIds = recentLogs.map((l) => l.siteId);
+  const recentIds = recentLogs
+    .map((l) => l.siteId)
+    .filter((id): id is InjectionSiteId => Boolean(id));
   const candidate = INJECTION_SITES.find((s) => !recentIds.includes(s.id));
   return {
     suggested: candidate ? candidate.id : INJECTION_SITES[0].id,
@@ -126,6 +128,26 @@ export function daysSince(isoDate: string): number {
   const d = new Date(isoDate);
   const now = new Date();
   return Math.max(0, Math.floor((now.getTime() - d.getTime()) / (1000 * 60 * 60 * 24)));
+}
+
+export function makeShortCode(name: string, fallback = 'PEP'): string {
+  return name.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || fallback;
+}
+
+export function localDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function createEmptyWellness(): WellnessCheckIn {
+  return {
+    date: localDateKey(new Date()),
+    sleepScore: 5,
+    energyScore: 5,
+    notes: '',
+  };
 }
 
 export const INITIAL_VIALS: Vial[] = [
@@ -143,6 +165,8 @@ export const INITIAL_VIALS: Vial[] = [
     coaPurity: '99.4% HPLC',
     coaLab: 'Janoshik Analytical (Sample)',
     coaVerified: true,
+    coaEndotoxin: 'pass',
+    coaHeavyMetals: 'pass',
     defaultDoseAmount: 250,
     defaultDoseUnit: 'mcg',
     syringeId: 'u100_1ml',
@@ -161,6 +185,8 @@ export const INITIAL_VIALS: Vial[] = [
     coaPurity: '98.9% HPLC',
     coaLab: 'Third-Party Lab (Sample)',
     coaVerified: true,
+    coaEndotoxin: 'pass',
+    coaHeavyMetals: 'pass',
     defaultDoseAmount: 1.0,
     defaultDoseUnit: 'mg',
     syringeId: 'u100_1ml',
@@ -179,6 +205,8 @@ export const INITIAL_VIALS: Vial[] = [
     coaPurity: '99.1% HPLC',
     coaLab: 'Chromatography Verified (Sample)',
     coaVerified: true,
+    coaEndotoxin: 'pass',
+    coaHeavyMetals: 'pass',
     defaultDoseAmount: 250,
     defaultDoseUnit: 'mcg',
     syringeId: 'u100_05ml',
@@ -250,8 +278,31 @@ export const INITIAL_SCHEDULE: ScheduledDose[] = [
   },
 ];
 
-export const INITIAL_LOGS: DoseLogEntry[] = [
-  {
+const DEMO_SITE_CYCLE: InjectionSiteId[] = [
+  'ab_ul',
+  'thigh_r',
+  'glute_l',
+  'delt_r',
+  'ab_ll',
+  'thigh_l',
+  'ab_ur',
+  'delt_l',
+  'glute_r',
+  'ab_lr',
+];
+
+/**
+ * Deterministic sample dose history for the last 27 days (clearly sample data).
+ * Generated from a fixed pattern so streak, adherence, heatmap and decay curve
+ * are computed from real log entries rather than hard-coded numbers.
+ */
+function buildDemoLogs(): DoseLogEntry[] {
+  const now = new Date();
+  const entries: DoseLogEntry[] = [];
+  const SKIP_DAYS = new Set([9, 18, 27]);
+
+  // Most recent three entries: today, yesterday, two days ago.
+  entries.push({
     id: 'log-1',
     vialId: 'vial-bpc',
     peptideName: 'BPC-157',
@@ -260,10 +311,10 @@ export const INITIAL_LOGS: DoseLogEntry[] = [
     drawUnits: 10,
     drawMl: 0.1,
     siteId: 'ab_ur',
-    timestamp: new Date(Date.now() - 2 * 3600000).toISOString(),
+    timestamp: new Date(now.getTime() - 2 * 3600000).toISOString(),
     status: 'logged',
-  },
-  {
+  });
+  entries.push({
     id: 'log-2',
     vialId: 'vial-tb',
     peptideName: 'TB-500',
@@ -272,10 +323,10 @@ export const INITIAL_LOGS: DoseLogEntry[] = [
     drawUnits: 40,
     drawMl: 0.4,
     siteId: 'ab_ll',
-    timestamp: new Date(Date.now() - 26 * 3600000).toISOString(),
+    timestamp: new Date(now.getTime() - 26 * 3600000).toISOString(),
     status: 'logged',
-  },
-  {
+  });
+  entries.push({
     id: 'log-3',
     vialId: 'vial-bpc',
     peptideName: 'BPC-157',
@@ -284,13 +335,69 @@ export const INITIAL_LOGS: DoseLogEntry[] = [
     drawUnits: 10,
     drawMl: 0.1,
     siteId: 'thigh_l',
-    timestamp: new Date(Date.now() - 48 * 3600000).toISOString(),
+    timestamp: new Date(now.getTime() - 48 * 3600000).toISOString(),
     status: 'logged',
-  },
-];
+  });
+
+  for (let day = 3; day <= 27; day++) {
+    const base = new Date(now.getTime() - day * 86400000);
+    base.setHours(8, 30, 0, 0);
+    const siteA = DEMO_SITE_CYCLE[day % DEMO_SITE_CYCLE.length];
+    const skipped = SKIP_DAYS.has(day);
+
+    entries.push({
+      id: `log-demo-bpc-${day}`,
+      vialId: 'vial-bpc',
+      peptideName: 'BPC-157',
+      doseAmount: 250,
+      doseUnit: 'mcg',
+      drawUnits: 10,
+      drawMl: 0.1,
+      siteId: siteA,
+      timestamp: base.toISOString(),
+      status: skipped ? 'skipped' : 'logged',
+    });
+
+    if (!skipped && day % 4 === 0) {
+      const tbTime = new Date(base.getTime() + 2 * 3600000);
+      entries.push({
+        id: `log-demo-tb-${day}`,
+        vialId: 'vial-tb',
+        peptideName: 'TB-500',
+        doseAmount: 1,
+        doseUnit: 'mg',
+        drawUnits: 40,
+        drawMl: 0.4,
+        siteId: DEMO_SITE_CYCLE[(day + 3) % DEMO_SITE_CYCLE.length],
+        timestamp: tbTime.toISOString(),
+        status: 'logged',
+      });
+    }
+
+    if (!skipped && day % 7 === 0) {
+      const glpTime = new Date(base.getTime() + 4 * 3600000);
+      entries.push({
+        id: `log-demo-glp-${day}`,
+        vialId: 'vial-sem',
+        peptideName: 'GLP-1 Reference',
+        doseAmount: 250,
+        doseUnit: 'mcg',
+        drawUnits: 10,
+        drawMl: 0.1,
+        siteId: DEMO_SITE_CYCLE[(day + 6) % DEMO_SITE_CYCLE.length],
+        timestamp: glpTime.toISOString(),
+        status: 'logged',
+      });
+    }
+  }
+
+  return entries.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+}
+
+export const INITIAL_LOGS: DoseLogEntry[] = buildDemoLogs();
 
 export const INITIAL_WELLNESS: WellnessCheckIn = {
-  date: new Date().toISOString().slice(0, 10),
+  date: localDateKey(new Date()),
   sleepScore: 8,
   energyScore: 7,
   restingHr: 56,
@@ -309,6 +416,8 @@ export const INITIAL_UNOPENED: UnopenedVial[] = [
     expDate: '2027-09',
     coaPurity: '99.4% HPLC',
     coaLab: 'Janoshik Analytical (Sample)',
+    coaEndotoxin: 'pass',
+    coaHeavyMetals: 'pass',
   },
   {
     id: 'unop-2',
@@ -321,6 +430,8 @@ export const INITIAL_UNOPENED: UnopenedVial[] = [
     expDate: '2028-01',
     coaPurity: '99.1% HPLC',
     coaLab: 'Third-Party Lab (Sample)',
+    coaEndotoxin: 'pass',
+    coaHeavyMetals: 'pass',
   },
 ];
 

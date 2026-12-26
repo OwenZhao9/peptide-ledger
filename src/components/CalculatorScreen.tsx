@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { AlertCircle, Check, FlaskConical, Plus, ShieldAlert } from 'lucide-react';
-import { calculateReconstitution, SYRINGE_SPECS } from '../data/constants';
+import { calculateReconstitution, localDateKey, makeShortCode, SYRINGE_SPECS } from '../data/constants';
 import { DoseUnit, SyringeId, Vial } from '../types';
+import { NumberInput } from './NumberInput';
 import { SyringeGauge } from './SyringeGauge';
 
 interface CalculatorScreenProps {
@@ -35,7 +36,7 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = ({ onSaveAsVial
 
   const handleSave = () => {
     const cleanName = peptideName.trim() || 'Custom Compound';
-    const shortCode = cleanName.replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'PEP';
+    const shortCode = makeShortCode(cleanName);
     const newVial: Vial = {
       id: `vial-${Date.now()}`,
       name: cleanName,
@@ -44,9 +45,9 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = ({ onSaveAsVial
       totalMg: vialMg,
       waterMl,
       remainingMg: vialMg,
-      reconstitutedDate: new Date().toISOString().slice(0, 10),
-      lotNumber: `LOT-${new Date().getFullYear().toString().slice(-2)}X-${Math.floor(100 + Math.random() * 900)}`,
-      expDate: '2027-12',
+      reconstitutedDate: localDateKey(new Date()),
+      lotNumber: '',
+      expDate: '',
       coaVerified: false,
       defaultDoseAmount: doseAmount,
       defaultDoseUnit: doseUnit,
@@ -96,12 +97,12 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = ({ onSaveAsVial
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Vial Amount (mg)
               </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0.1"
+              <NumberInput
                 value={vialMg}
-                onChange={(e) => setVialMg(Math.max(0.1, Number(e.target.value)))}
+                min={0.1}
+                step={0.5}
+                onValueChange={setVialMg}
+                ariaLabel="Vial amount in mg"
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-mono-num font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
               />
               <div className="flex gap-1.5 mt-1.5">
@@ -125,12 +126,12 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = ({ onSaveAsVial
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 Diluent Water (mL)
               </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0.5"
+              <NumberInput
                 value={waterMl}
-                onChange={(e) => setWaterMl(Math.max(0.1, Number(e.target.value)))}
+                min={0.1}
+                step={0.5}
+                onValueChange={setWaterMl}
+                ariaLabel="Diluent water in mL"
                 className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-mono-num font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
               />
               <div className="flex gap-1.5 mt-1.5">
@@ -171,12 +172,11 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = ({ onSaveAsVial
                 ))}
               </div>
             </div>
-            <input
-              type="number"
-              step="any"
-              min="0"
+            <NumberInput
               value={doseAmount}
-              onChange={(e) => setDoseAmount(Math.max(0, Number(e.target.value)))}
+              min={0}
+              onValueChange={setDoseAmount}
+              ariaLabel="Target dose amount"
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base font-mono-num font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500"
             />
             <div className="flex flex-wrap gap-1.5 mt-2">

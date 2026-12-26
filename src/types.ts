@@ -1,5 +1,7 @@
 export type DoseUnit = 'mcg' | 'mg' | 'IU';
 
+export type CoaResult = 'pass' | 'fail' | 'not-tested';
+
 export type SyringeId = 'u100_1ml' | 'u100_05ml' | 'u100_03ml' | 'u40_1ml';
 
 export interface SyringeSpec {
@@ -48,6 +50,8 @@ export interface Vial {
   coaPurity?: string;
   coaLab?: string;
   coaVerified?: boolean;
+  coaEndotoxin?: CoaResult;
+  coaHeavyMetals?: CoaResult;
   defaultDoseAmount: number;
   defaultDoseUnit: DoseUnit;
   syringeId: SyringeId;
@@ -61,6 +65,7 @@ export interface ScheduledDose {
   color: string;
   timeLabel: string; // e.g., "07:30 AM"
   countdownText: string;
+  frequency?: string;
   doseAmount: number;
   doseUnit: DoseUnit;
   drawUnits: number;
@@ -79,7 +84,7 @@ export interface DoseLogEntry {
   doseUnit: DoseUnit;
   drawUnits: number;
   drawMl: number;
-  siteId: InjectionSiteId;
+  siteId?: InjectionSiteId;
   timestamp: string;
   status: 'logged' | 'skipped';
 }
@@ -103,6 +108,8 @@ export interface UnopenedVial {
   expDate: string;
   coaPurity?: string;
   coaLab?: string;
+  coaEndotoxin?: CoaResult;
+  coaHeavyMetals?: CoaResult;
 }
 
 export interface CompoundRef {
