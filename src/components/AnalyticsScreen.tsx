@@ -3,6 +3,7 @@ import { Activity, Calendar, CheckCircle2, Flame, Plus, Target, Upload } from 'l
 import { INJECTION_SITES, calculateReconstitution, localDateKey } from '../data/constants';
 import { computeAdherence, computeCurrentStreak, getRecentDays } from '../lib/stats';
 import { DoseLogEntry, DoseUnit, Vial, WellnessCheckIn } from '../types';
+import { AnimatedNumber } from './AnimatedNumber';
 import { NumberInput } from './NumberInput';
 
 interface WearableRow {
@@ -217,7 +218,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           <div>
             <div className="text-xs text-slate-500">Current Streak</div>
             <div className="text-2xl font-mono-num font-bold text-slate-900">
-              {streakDays} {streakDays === 1 ? 'day' : 'days'}
+              <AnimatedNumber value={streakDays} /> {streakDays === 1 ? 'day' : 'days'}
             </div>
           </div>
         </div>
@@ -229,7 +230,7 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           <div>
             <div className="text-xs text-slate-500">Logged vs Skipped</div>
             <div className="text-2xl font-mono-num font-bold text-slate-900">
-              {adherence.adherencePct === null ? '—' : `${adherence.adherencePct}%`}
+              <AnimatedNumber value={adherence.adherencePct === null ? '—' : `${adherence.adherencePct}%`} />
             </div>
           </div>
         </div>
@@ -241,7 +242,8 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
           <div>
             <div className="text-xs text-slate-500">Logged Entries</div>
             <div className="text-2xl font-mono-num font-bold text-slate-900">
-              {adherence.loggedCount} {adherence.loggedCount === 1 ? 'dose' : 'doses'}
+              <AnimatedNumber value={adherence.loggedCount} />{' '}
+              {adherence.loggedCount === 1 ? 'dose' : 'doses'}
             </div>
           </div>
         </div>
@@ -399,30 +401,48 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-7 gap-2 pt-1">
-            {heatmapDays.map((cell) => {
-              const bg =
-                cell.logged >= 3
-                  ? 'bg-teal-700 border-teal-700 text-white'
-                  : cell.logged === 2
-                    ? 'bg-teal-500 border-teal-500 text-white'
-                    : cell.logged === 1
-                      ? 'bg-teal-200 border-teal-300 text-teal-950'
-                      : cell.skipped > 0
-                        ? 'bg-rose-100 border-rose-300 text-rose-700'
-                        : 'bg-slate-100 border-slate-200 text-slate-400';
-              return (
-                <div
-                  key={cell.key}
-                  title={`${cell.dayLabel}: ${cell.logged} logged, ${cell.skipped} skipped`}
-                  className={`h-8 rounded-lg border flex items-center justify-center text-[10px] font-mono-num font-semibold ${bg}`}
-                >
-                  {cell.logged > 0 ? cell.logged : cell.skipped > 0 ? '×' : '·'}
-                </div>
-              );
-            })}
-          </div>
-          <p className="text-[11px] text-slate-500">× marks a day with only skipped entries.</p>
+          {logs.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-8 text-center">
+              <div className="text-xs font-medium text-slate-600">No doses logged in the last 28 days</div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Log a dose from the Today tab and it will appear here.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-7 gap-2 pt-1">
+                {heatmapDays.map((cell) => {
+                  const bg =
+                    cell.logged >= 3
+                      ? 'bg-teal-700 border-teal-700 text-white'
+                      : cell.logged === 2
+                        ? 'bg-teal-500 border-teal-500 text-white'
+                        : cell.logged === 1
+                          ? 'bg-teal-200 border-teal-300 text-teal-950'
+                          : cell.skipped > 0
+                            ? 'bg-rose-100 border-rose-300 text-rose-700'
+                            : 'bg-slate-100 border-slate-200 text-slate-500';
+                  const summary = `${cell.dayLabel}: ${cell.logged} logged, ${cell.skipped} skipped`;
+                  return (
+                    <div
+                      key={cell.key}
+                      tabIndex={0}
+                      role="img"
+                      aria-label={summary}
+                      title={summary}
+                      className={`h-8 rounded-lg border flex items-center justify-center text-[10px] font-mono-num font-semibold cursor-default transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-1 ${bg}`}
+                    >
+                      {cell.logged > 0 ? cell.logged : cell.skipped > 0 ? '×' : '·'}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Each square is one day (oldest to today). Number = logged doses; × = skipped only; · = no entry.
+                Hover or focus a day for details.
+              </p>
+            </>
+          )}
         </div>
 
         <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-3">

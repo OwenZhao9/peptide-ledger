@@ -13,6 +13,7 @@ import {
 import { calculateReconstitution, daysSince, localDateKey, SYRINGE_SPECS } from '../data/constants';
 import { getRecentDays } from '../lib/stats';
 import { DoseLogEntry, DoseUnit, ScheduledDose, Vial, WellnessCheckIn } from '../types';
+import { AnimatedNumber } from './AnimatedNumber';
 import { NumberInput } from './NumberInput';
 import { SyringeGauge } from './SyringeGauge';
 
@@ -116,7 +117,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             <span className="text-[11px] font-semibold uppercase tracking-wider text-teal-700 bg-teal-50 border border-teal-200/70 px-2 py-0.5 rounded-full">
               Today · Protocol Overview
             </span>
-            <span className="text-xs text-slate-400 font-mono-num">
+            <span className="text-xs text-slate-500 font-mono-num">
               {new Date().toLocaleDateString('en-US', {
                 weekday: 'short',
                 month: 'short',
@@ -130,29 +131,44 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
         </div>
 
         {/* 7-day strip */}
-        <div className="flex items-center gap-1.5 self-start sm:self-center bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
-          {weekDays.map((day) => {
-            const done = day.logged > 0;
-            const isToday = day.key === todayKey;
-            return (
-              <div key={day.key} className="flex flex-col items-center gap-1 w-7" title={`${day.dayLabel}: ${day.logged} logged`}>
-                <span className="text-[10px] font-medium text-slate-500">{day.weekdayLabel}</span>
+        <div className="flex flex-col gap-1.5 self-start sm:self-center">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
+            {weekDays.map((day) => {
+              const done = day.logged > 0;
+              const isToday = day.key === todayKey;
+              const summary = `${day.dayLabel}: ${day.logged} logged, ${day.skipped} skipped${isToday ? ' (today)' : ''}`;
+              return (
                 <div
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold transition-colors ${
-                    done
-                      ? 'bg-teal-600 text-white'
-                      : isToday
-                        ? 'border-2 border-teal-600 text-teal-700 bg-teal-50'
-                        : day.skipped > 0
-                          ? 'bg-rose-100 text-rose-600'
-                          : 'bg-slate-200 text-slate-500'
-                  }`}
+                  key={day.key}
+                  tabIndex={0}
+                  role="img"
+                  aria-label={summary}
+                  title={summary}
+                  className="flex flex-col items-center gap-1 w-7 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 >
-                  {done ? <Check className="w-3.5 h-3.5" /> : day.skipped > 0 ? '×' : '·'}
+                  <span className="text-[10px] font-medium text-slate-500">{day.weekdayLabel}</span>
+                  <div
+                    className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-semibold transition-colors ${
+                      done
+                        ? 'bg-teal-600 text-white'
+                        : isToday
+                          ? 'border-2 border-teal-600 text-teal-700 bg-teal-50'
+                          : day.skipped > 0
+                            ? 'bg-rose-100 text-rose-700'
+                            : 'bg-slate-200 text-slate-500'
+                    }`}
+                  >
+                    {done ? <Check className="w-3.5 h-3.5" /> : day.skipped > 0 ? '×' : '·'}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
+          <span className="text-[10px] text-slate-500 px-1">
+            {weekDays.some((d) => d.logged > 0)
+              ? 'Last 7 days · ✓ logged · × skipped · · no entry'
+              : 'No doses logged in the last 7 days yet'}
+          </span>
         </div>
       </div>
 
@@ -214,7 +230,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
 
                 <div className="text-right">
                   <div className="text-2xl font-mono-num font-bold text-teal-700 leading-none">
-                    {nextDose.drawUnits.toFixed(1)} <span className="text-sm font-semibold">units</span>
+                    <AnimatedNumber value={nextDose.drawUnits.toFixed(1)} />{' '}
+                    <span className="text-sm font-semibold">units</span>
                   </div>
                   <div className="text-xs font-mono-num text-slate-500 mt-1">
                     Draw {nextDose.drawMl.toFixed(2)} mL ({SYRINGE_SPECS[nextDose.syringeId].shortLabel})
@@ -505,7 +522,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                     placeholder="56"
                     className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-right text-xs font-mono-num font-semibold text-slate-900 focus:outline-none focus:border-teal-500"
                   />
-                  <span className="text-xs text-slate-400">bpm</span>
+                  <span className="text-xs text-slate-500">bpm</span>
                 </div>
               </div>
 
@@ -532,7 +549,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
           <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-semibold text-slate-900">Active Vials Snapshot</h3>
-              <span className="text-[11px] font-mono-num text-slate-400">
+              <span className="text-[11px] font-mono-num text-slate-500">
                 {vials.length} active
               </span>
             </div>
@@ -560,7 +577,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                         )}
                       </div>
                       <span className="font-mono-num font-medium text-slate-700">
-                        {v.remainingMg.toFixed(2)}/{v.totalMg} mg
+                        <AnimatedNumber value={v.remainingMg.toFixed(2)} />/{v.totalMg} mg
                       </span>
                     </div>
                     <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
@@ -571,7 +588,7 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-slate-500 font-mono-num">
                       <span>{v.lotNumber}</span>
-                      <span className={age >= 21 ? 'text-amber-600 font-semibold' : ''}>
+                      <span className={age >= 21 ? 'text-amber-700 font-semibold' : ''}>
                         Mixed {age}d ago · exp {v.expDate}
                       </span>
                     </div>

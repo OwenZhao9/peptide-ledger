@@ -3,6 +3,7 @@ import { AlertCircle, Check, FlaskConical, Plus, ShieldAlert } from 'lucide-reac
 import { calculateReconstitution, SYRINGE_SPECS } from '../data/constants';
 import { createVial } from '../lib/vials';
 import { DoseUnit, SyringeId, Vial } from '../types';
+import { AnimatedNumber } from './AnimatedNumber';
 import { NumberInput } from './NumberInput';
 import { SyringeGauge } from './SyringeGauge';
 
@@ -239,7 +240,7 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = ({ onSaveAsVial
                       calc.exceedsSyringe ? 'text-rose-600' : 'text-teal-700'
                     }`}
                   >
-                    {calc.drawUnits.toFixed(1)}
+                    <AnimatedNumber value={calc.drawUnits.toFixed(1)} />
                   </span>
                   <span className="text-lg font-semibold text-slate-700">units</span>
                 </div>
@@ -248,7 +249,7 @@ export const CalculatorScreen: React.FC<CalculatorScreenProps> = ({ onSaveAsVial
               <div className="sm:text-right">
                 <div className="text-xs text-slate-500">Volume to draw</div>
                 <div className="text-2xl font-mono-num font-semibold text-slate-900">
-                  {calc.drawMl.toFixed(3)} mL
+                  <AnimatedNumber value={calc.drawMl.toFixed(3)} /> mL
                 </div>
               </div>
             </div>

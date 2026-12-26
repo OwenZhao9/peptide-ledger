@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import {
   AlertTriangle,
   FileCheck2,
@@ -13,9 +13,12 @@ import { daysSince } from '../data/constants';
 import type { CoaPatch } from '../lib/useLedger';
 import { createVial } from '../lib/vials';
 import { CoaResult, UnopenedVial, Vial } from '../types';
+import { AnimatedNumber } from './AnimatedNumber';
 import { KlerosBondPanel } from './KlerosBondPanel';
 import { Modal } from './Modal';
 import { NumberInput } from './NumberInput';
+
+const Vial3D = lazy(() => import('./Vial3D'));
 
 interface StackScreenProps {
   vials: Vial[];
@@ -61,6 +64,8 @@ export const StackScreen: React.FC<StackScreenProps> = ({
   const [newExp, setNewExp] = useState('');
   const [mixingUnopened, setMixingUnopened] = useState<UnopenedVial | null>(null);
   const [mixWaterMl, setMixWaterMl] = useState(2);
+  const [selectedVialId, setSelectedVialId] = useState(vials[0]?.id ?? '');
+  const spotVial = vials.find((v) => v.id === selectedVialId) ?? vials[0];
 
   const openCoaModal = (v: Vial) => {
     setEditingCoaVial(v);
@@ -125,6 +130,64 @@ export const StackScreen: React.FC<StackScreenProps> = ({
         </button>
       </div>
 
+      {/* 3D Vial Level Spotlight */}
+      {vials.length > 0 && spotVial && (
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FlaskConical className="w-4 h-4 text-teal-600" />
+              <h3 className="text-sm font-semibold text-slate-900">3D Vial Level</h3>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {vials.map((v) => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setSelectedVialId(v.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                    spotVial.id === v.id
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:border-slate-300'
+                  }`}
+                >
+                  {v.name}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,180px)_1fr] gap-4 items-center">
+            <Suspense fallback={<div className="w-full h-[200px] rounded-xl bg-slate-100" />}>
+              <Vial3D
+                fill={spotVial.remainingMg / Math.max(0.0001, spotVial.totalMg)}
+                color={spotVial.color}
+                height={200}
+              />
+            </Suspense>
+            <div className="space-y-1.5">
+              <div className="flex items-baseline gap-2">
+                <span className="text-lg font-semibold text-slate-900">{spotVial.name}</span>
+                <span className="text-xs font-mono-num text-slate-500">
+                  {spotVial.lotNumber || 'No lot number'}
+                </span>
+              </div>
+              <div className="text-sm font-mono-num text-slate-700">
+                <span className="text-2xl font-bold text-slate-900">
+                  <AnimatedNumber value={spotVial.remainingMg.toFixed(2)} />
+                </span>{' '}
+                / {spotVial.totalMg} mg remaining
+              </div>
+              <div className="text-xs text-slate-500">
+                {Math.round((spotVial.remainingMg / Math.max(0.0001, spotVial.totalMg)) * 100)}% of the vial ·{' '}
+                {(spotVial.totalMg / Math.max(0.1, spotVial.waterMl)).toFixed(2)} mg/mL after reconstitution
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Liquid height follows the logged remaining mass for this vial.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Active Vials Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {vials.map((v) => {
@@ -187,16 +250,16 @@ export const StackScreen: React.FC<StackScreenProps> = ({
                 {/* Lot & 28-Day Cold Storage Window */}
                 <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-50 border border-slate-200/70 rounded-xl p-2.5">
                   <div>
-                    <div className="text-slate-400">Batch / Lot</div>
+                    <div className="text-slate-500">Batch / Lot</div>
                     <div className="font-mono-num font-semibold text-slate-800 mt-0.5">
                       {v.lotNumber}
                     </div>
                   </div>
                   <div>
-                    <div className="text-slate-400">28d Cold Window</div>
+                    <div className="text-slate-500">28d Cold Window</div>
                     <div
                       className={`font-mono-num font-semibold mt-0.5 ${
-                        isOld ? 'text-amber-600' : 'text-slate-800'
+                        isOld ? 'text-amber-700' : 'text-slate-800'
                       }`}
                     >
                       {daysLeftWindow}d left (exp {v.expDate})
@@ -217,7 +280,7 @@ export const StackScreen: React.FC<StackScreenProps> = ({
                       {v.coaVerified ? (
                         <ShieldCheck className="w-4 h-4 text-emerald-600" />
                       ) : (
-                        <FileCheck2 className="w-4 h-4 text-slate-400" />
+                        <FileCheck2 className="w-4 h-4 text-slate-500" />
                       )}
                       COA Quality Record
                     </span>
@@ -284,7 +347,7 @@ export const StackScreen: React.FC<StackScreenProps> = ({
             <Package className="w-4 h-4 text-slate-500" />
             <h3 className="text-sm font-semibold text-slate-900">Unopened Backup Stock</h3>
           </div>
-          <span className="text-xs text-slate-400">Stored lyophilized (-20°C)</span>
+          <span className="text-xs text-slate-500">Stored lyophilized (-20°C)</span>
         </div>
 
         {unopened.length === 0 ? (
@@ -342,7 +405,7 @@ export const StackScreen: React.FC<StackScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setEditingCoaVial(null)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1 text-slate-500 hover:text-slate-700"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -441,7 +504,7 @@ export const StackScreen: React.FC<StackScreenProps> = ({
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="p-1 text-slate-400 hover:text-slate-700"
+                className="p-1 text-slate-500 hover:text-slate-700"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -538,7 +601,7 @@ export const StackScreen: React.FC<StackScreenProps> = ({
             <button
               type="button"
               onClick={() => setMixingUnopened(null)}
-              className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              className="p-1 text-slate-500 hover:text-slate-700 cursor-pointer"
               aria-label="Close"
             >
               <X className="w-5 h-5" />

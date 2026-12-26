@@ -30,3 +30,26 @@
   background: rgba(15, 23, 42, 0.14);
   border-radius: 9999px;
 }
+
+/* Subtle enter animation for numeric readouts that change (numbers, KPIs). */
+@keyframes num-pop {
+  0% {
+    opacity: 0.35;
+    transform: translateY(-3px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.num-pop {
+  display: inline-block;
+  animation: num-pop 220ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .num-pop {
+    animation: none;
+  }
+}

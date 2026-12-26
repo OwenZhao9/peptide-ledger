@@ -165,10 +165,16 @@ export function App() {
               key={item.id}
               onClick={() => setActiveTab(item.id)}
               aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg text-[10px] font-medium cursor-pointer ${
-                active ? 'text-teal-700 font-semibold' : 'text-slate-400'
+              className={`relative flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-lg text-[10px] font-medium cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                active ? 'text-teal-700 font-semibold' : 'text-slate-500'
               }`}
             >
+              <span
+                aria-hidden="true"
+                className={`absolute -top-1.5 left-1/2 -translate-x-1/2 h-0.5 w-6 rounded-full bg-teal-600 transition-opacity ${
+                  active ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
               <Icon className="w-4 h-4" />
               <span>{item.label.split(' ')[0]}</span>
             </button>
