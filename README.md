@@ -20,7 +20,7 @@
    - Interactive 3D body figure (Three.js, lazy-loaded) with clickable front/back injection sites highlighting `Suggested`, `Used recently`, and `Rested` zones, automatically deducting logged volume from the active vial.
 4. **Stack & COA Quality Ledger (+ Optional Kleros Escrow)**:
    - Active & unopened backup vial management with batch/lot tracking and COA quality verification cards (HPLC purity, endotoxin & heavy metals indicators).
-   - Includes `contracts/CoaBondEscrow.sol` (ERC-792 `IArbitrable`) and an interactive local preview of the COA bond & Kleros dispute flow.
+   - `contracts/CoaBondEscrow.sol` (ERC-792 `IArbitrable`) is deployed on Arbitrum Sepolia (`0x17AdFe3724EaE100F815fA0746Db8bA505e044ed`) against the official Kleros V2 testnet arbitrator `KlerosCore` (`0xE8442307d36e9bf6aB27F1A009F95CE8E11C3479`). The Stack tab reads on-chain batches over public RPC and uses an EIP-1193 wallet to stake ETH bonds and open real Kleros disputes.
 5. **Analytics, Half-Life Curve & Wearable CSV Import**:
    - 28-day adherence heatmap, mathematical exponential-decay half-life curve, past-dose backlogging, and wearable recovery CSV import (HRV / Sleep / RHR).
 6. **Science Education & AI COA Lab Assistant**:
@@ -54,7 +54,7 @@ Hosted assistant (optional, for local testing): create `.dev.vars` containing `D
 
 - **Built from scratch** during ETHChiangmai & Longevity Hackathon 2026.
 - **Sample Data**: Pre-loaded vials, schedules, and wearable CSV samples are clearly labeled as sample demo data for preview.
-- **Kleros Module**: `contracts/CoaBondEscrow.sol` provides the Solidity ERC-792 `IArbitrable` contract; the in-app Kleros panel is an interactive contract-flow preview (no live mainnet funds).
+- **Kleros Module**: `CoaBondEscrow` is live on Arbitrum Sepolia at `0x17AdFe3724EaE100F815fA0746Db8bA505e044ed`, wired to the official Kleros V2 testnet `KlerosCore` at `0xE8442307d36e9bf6aB27F1A009F95CE8E11C3479`. On-chain test state: batch #0 (LOT-26A-119) has a 0.0005 ETH bond staked and a real Kleros dispute #279 opened; its ruling is still pending a Kleros jury and settles the bond via `rule()`. Testnet only, no real funds, and the contract is not audited.
 - **Hosted Assistant**: The shared proxy keeps the provider key server-side behind same-origin checks and an in-memory per-IP rate limit (20 requests / 10 minutes). Rate limiting is best-effort; set a spending cap on the DeepSeek dashboard before exposing it publicly.
 - **3D Views**: The syringe and body figure are procedural Three.js models for visualization; they are not a medical anatomy reference.
 - **Non-Medical Utility**: Calculation, inventory, and educational reference tool only. Not medical advice; does not recommend dosages or vendors.

@@ -1,0 +1,11 @@
+{
+  "chainId": 421614,
+  "network": "arbitrum-sepolia",
+  "CoaBondEscrow": "0x17AdFe3724EaE100F815fA0746Db8bA505e044ed",
+  "deployTx": "0x7d816242a980d0431a2b352fce940cfb64486127e776d58cdb291625a3edf874",
+  "arbitrator": "0xE8442307d36e9bf6aB27F1A009F95CE8E11C3479",
+  "arbitratorExtraData": "0x",
+  "testStakeTx": "0x3b9c35f116699a1d6d3ae13e201ffd652e8092fec2df545048886365148a6838",
+  "testChallengeTx": "0x8feccaccc7cfefc080065dd04f56e566c2be5dcd2e0be0dd44e467770e8bd484",
+  "testDisputeId": 279
+}

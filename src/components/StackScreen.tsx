@@ -3,10 +3,8 @@ import {
   AlertTriangle,
   FileCheck2,
   FlaskConical,
-  Gavel,
   Package,
   Plus,
-  ShieldAlert,
   ShieldCheck,
   Trash2,
   X,
@@ -15,6 +13,7 @@ import { daysSince } from '../data/constants';
 import type { CoaPatch } from '../lib/useLedger';
 import { createVial } from '../lib/vials';
 import { CoaResult, UnopenedVial, Vial } from '../types';
+import { KlerosBondPanel } from './KlerosBondPanel';
 import { Modal } from './Modal';
 import { NumberInput } from './NumberInput';
 
@@ -62,12 +61,6 @@ export const StackScreen: React.FC<StackScreenProps> = ({
   const [newExp, setNewExp] = useState('');
   const [mixingUnopened, setMixingUnopened] = useState<UnopenedVial | null>(null);
   const [mixWaterMl, setMixWaterMl] = useState(2);
-
-  // Optional Kleros COA Bond & Dispute Preview State (honestly labeled)
-  const [klerosStatus, setKlerosStatus] = useState<'staked' | 'disputed' | 'slashed' | 'valid'>('staked');
-  const [agentRep, setAgentRep] = useState<number>(12);
-  const [bondUsdc, setBondUsdc] = useState<number>(500);
-  const [challengeReason, setChallengeReason] = useState('Blind HPLC purity test measured 81.4% vs claimed 99.4%');
 
   const openCoaModal = (v: Vial) => {
     setEditingCoaVial(v);
@@ -332,111 +325,7 @@ export const StackScreen: React.FC<StackScreenProps> = ({
         )}
       </div>
 
-      {/* Optional Kleros COA Escrow & Dispute Module */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Gavel className="w-4 h-4 text-indigo-600" />
-            <h3 className="text-sm font-semibold text-slate-900">
-              Kleros COA Bond &amp; Dispute Layer (Optional Track Preview)
-            </h3>
-          </div>
-          <span className="text-[10px] font-mono-num px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-            Interactive Contract Flow Preview · contracts/CoaBondEscrow.sol
-          </span>
-        </div>
-
-        <p className="text-xs text-slate-600">
-          Models <code className="font-mono-num bg-slate-100 px-1 rounded">CoaBondEscrow.sol</code> (ERC-792{' '}
-          <code className="font-mono-num bg-slate-100 px-1 rounded">IArbitrable</code>): a COA verification agent stakes collateral behind a batch claim; if challenged with blind-test evidence, a Kleros ruling slashes the bond and updates on-chain agent reputation.
-        </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-50 border border-slate-200/80 rounded-xl p-4 text-xs">
-          <div>
-            <div className="text-slate-400">Batch Lot #</div>
-            <div className="font-mono-num font-semibold text-slate-900 mt-0.5">
-              {vials[0]?.lotNumber || 'LOT-26A-119'}
-            </div>
-          </div>
-          <div>
-            <div className="text-slate-400">Escrowed Agent Bond</div>
-            <div className="font-mono-num font-bold text-slate-900 mt-0.5">
-              ${bondUsdc} USDC ·{' '}
-              <span
-                className={
-                  klerosStatus === 'slashed'
-                    ? 'text-rose-600'
-                    : klerosStatus === 'disputed'
-                      ? 'text-amber-600'
-                      : 'text-emerald-600'
-                }
-              >
-                {klerosStatus.toUpperCase()}
-              </span>
-            </div>
-          </div>
-          <div>
-            <div className="text-slate-400">Agent Reputation Score</div>
-            <div className="font-mono-num font-bold text-slate-900 mt-0.5">
-              {agentRep} pts
-            </div>
-          </div>
-        </div>
-
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <input
-            type="text"
-            value={challengeReason}
-            onChange={(e) => setChallengeReason(e.target.value)}
-            className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800"
-            placeholder="Evidence summary..."
-          />
-          {klerosStatus === 'staked' && (
-            <button
-              onClick={() => setKlerosStatus('disputed')}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
-            >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              Challenge COA (Create Dispute)
-            </button>
-          )}
-          {klerosStatus === 'disputed' && (
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  setKlerosStatus('slashed');
-                  setBondUsdc(0);
-                  setAgentRep((r) => r - 5);
-                }}
-                className="px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
-              >
-                Simulate Ruling: Fraud (Slash Bond)
-              </button>
-              <button
-                onClick={() => {
-                  setKlerosStatus('valid');
-                  setAgentRep((r) => r + 1);
-                }}
-                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
-              >
-                Ruling: Valid
-              </button>
-            </div>
-          )}
-          {(klerosStatus === 'slashed' || klerosStatus === 'valid') && (
-            <button
-              onClick={() => {
-                setKlerosStatus('staked');
-                setBondUsdc(500);
-                setAgentRep(12);
-              }}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-            >
-              Reset Escrow Preview
-            </button>
-          )}
-        </div>
-      </div>
+      <KlerosBondPanel vials={vials} />
 
       {/* Attach / Edit COA Modal */}
       {editingCoaVial && (

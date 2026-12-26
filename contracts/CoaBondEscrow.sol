@@ -2,11 +2,18 @@
 pragma solidity ^0.8.24;
 
 /**
- * @title IArbitrable & IArbitrator (Kleros ERC-792 Minimal Interface)
- * @notice Optional Kleros: Build the AI Economy integration for PeptideLedger.
- *         Suppliers/Verification Agents stake a bond behind a batch COA claim;
- *         if a dispute is raised and Kleros rules against the claim, the bond
- *         is slashed to compensate the challenger and the agent's reputation is updated.
+ * @title CoaBondEscrow
+ * @notice Kleros ERC-792 arbitrable escrow for COA (Certificate of Analysis)
+ *         claims. A verification / supplier agent stakes an ETH bond behind a
+ *         batch COA claim. A challenger can escalate the claim to a real Kleros
+ *         arbitrator by paying the arbitration cost; the Kleros ruling is
+ *         delivered through `rule()` and directly settles the bond and the
+ *         agent's on-chain reputation.
+ *
+ *         Ruling semantics (2 choices):
+ *           1 = COA valid  -> bond returned to agent, reputation +1
+ *           2 = COA fraud  -> bond slashed to challenger, reputation -5
+ *           0 = refused    -> bond stays staked (batch re-opened)
  */
 interface IArbitrator {
     function createDispute(uint256 _choices, bytes calldata _extraData) external payable returns (uint256 disputeID);
@@ -30,6 +37,7 @@ contract CoaBondEscrow is IArbitrable {
         address payable challenger;
         string lotNumber;
         bytes32 coaHash;
+        string evidenceUri;
         uint256 bondAmount;
         uint256 disputeId;
         BatchStatus status;
@@ -60,6 +68,7 @@ contract CoaBondEscrow is IArbitrable {
             challenger: payable(address(0)),
             lotNumber: lotNumber,
             coaHash: coaHash,
+            evidenceUri: "",
             bondAmount: msg.value,
             disputeId: 0,
             status: BatchStatus.Staked
@@ -76,17 +85,18 @@ contract CoaBondEscrow is IArbitrable {
         uint256 disputeId = arbitrator.createDispute{value: fee}(2, arbitratorExtraData);
         b.challenger = payable(msg.sender);
         b.disputeId = disputeId;
+        b.evidenceUri = evidenceUri;
         b.status = BatchStatus.Disputed;
         disputeToBatch[disputeId] = batchId;
 
+        uint256 excess = msg.value - fee;
+        if (excess > 0) {
+            (bool refundOk, ) = payable(msg.sender).call{value: excess}("");
+            require(refundOk, "Fee refund failed");
+        }
         emit DisputeRaised(batchId, disputeId, msg.sender, evidenceUri);
     }
 
-    /**
-     * @notice Kleros ruling callback:
-     *         1 = COA Valid (supplier keeps bond, reputation +1)
-     *         2 = COA Invalid / Fraud (bond slashed to challenger, reputation -5)
-     */
     function rule(uint256 _disputeID, uint256 _ruling) external override {
         require(msg.sender == address(arbitrator), "Only Kleros arbitrator");
         uint256 batchId = disputeToBatch[_disputeID];
@@ -98,13 +108,20 @@ contract CoaBondEscrow is IArbitrable {
             agentReputation[b.supplierAgent] -= 5;
             (bool ok, ) = b.challenger.call{value: b.bondAmount}("");
             require(ok, "Slash transfer failed");
-        } else {
+        } else if (_ruling == 1) {
             b.status = BatchStatus.VerifiedValid;
             agentReputation[b.supplierAgent] += 1;
             (bool ok, ) = b.supplierAgent.call{value: b.bondAmount}("");
             require(ok, "Bond release failed");
+        } else {
+            // Refused to arbitrate: keep the bond staked and re-open the batch.
+            b.status = BatchStatus.Staked;
+            b.disputeId = 0;
+            b.challenger = payable(address(0));
         }
 
         emit RulingExecuted(batchId, _disputeID, _ruling, agentReputation[b.supplierAgent]);
     }
+
+    // FUNCTIONS_INSERT
 }
