@@ -9,3 +9,7 @@ dist/
 
 # Local Cloudflare dev secrets
 .dev.vars
+
+# Foundry build artifacts
+foundry-out/
+foundry-cache/
