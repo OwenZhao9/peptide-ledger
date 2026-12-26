@@ -64,7 +64,9 @@ function loadSavedState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
-  } catch {}
+  } catch {
+    // Corrupted storage falls back to the sample dataset.
+  }
   return null;
 }
 
@@ -104,7 +106,9 @@ export function useLedger() {
         STORAGE_KEY,
         JSON.stringify({ vials, unopened, schedule, logs, wellness, aiConfig })
       );
-    } catch {}
+    } catch {
+      // Storage quota or privacy mode; keep working in memory.
+    }
   }, [vials, unopened, schedule, logs, wellness, aiConfig]);
 
   const { suggested, recentIds } = getSuggestedSite(logs);

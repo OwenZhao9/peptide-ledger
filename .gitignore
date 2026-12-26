@@ -6,3 +6,6 @@ dist/
 .env.*
 .wrangler/
 .vercel/
+
+# Local Cloudflare dev secrets
+.dev.vars

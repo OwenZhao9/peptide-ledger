@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { BookOpen, FileSearch, Send, ShieldAlert, Sparkles, Upload } from 'lucide-react';
 import { COMPOUND_REFERENCES } from '../data/constants';
-import { requestChatCompletion } from '../lib/ai';
+import { requestChatCompletion, requestHostedAssistant } from '../lib/ai';
 import { parseCoaText } from '../lib/coa';
 import { AiConfig } from '../types';
 
@@ -53,18 +53,19 @@ export const ScienceScreen: React.FC<ScienceScreenProps> = ({ aiConfig, onGoSett
     setParsedResult(offline);
     setCoaParseMode('offline');
     setCoaAiError('');
-
-    if (!aiConfig.apiKey.trim()) return;
     setCoaLoading(true);
     try {
-      const raw = await requestChatCompletion(aiConfig, [
-        {
-          role: 'system',
-          content:
-            'You extract fields from a certificate of analysis. Reply with strict JSON only, keys: purity, lot, mass, endotoxin, heavyMetals. Copy values only if they appear verbatim in the text. If a field is absent, return "Not detected". Never guess, never compute, never evaluate quality, never give dosing advice.',
-        },
-        { role: 'user', content: coaInput },
-      ]);
+      const hasPersonalKey = Boolean(aiConfig.apiKey.trim());
+      const raw = hasPersonalKey
+        ? await requestChatCompletion(aiConfig, [
+            {
+              role: 'system',
+              content:
+                'You extract fields from a certificate of analysis. Reply with strict JSON only, keys: purity, lot, mass, endotoxin, heavyMetals. Copy values only if they appear verbatim in the text. If a field is absent, return "Not detected". Never guess, never compute, never evaluate quality, never give dosing advice.',
+            },
+            { role: 'user', content: coaInput },
+          ])
+        : await requestHostedAssistant('extract', coaInput);
       const jsonMatch = raw.match(/\{[\s\S]*\}/);
       if (!jsonMatch) throw new Error('AI reply did not contain JSON.');
       const parsed = JSON.parse(jsonMatch[0]) as Record<string, unknown>;
@@ -91,23 +92,20 @@ export const ScienceScreen: React.FC<ScienceScreenProps> = ({ aiConfig, onGoSett
     e.preventDefault();
     if (!question.trim()) return;
     setAiError('');
-    if (!aiConfig.apiKey.trim()) {
-      setAiError(
-        'No API key configured. Add an OpenAI / OpenRouter / DeepSeek key in Settings to run live literature Q&A; the reference cards and offline COA parser work without a key.'
-      );
-      return;
-    }
     setLoadingAi(true);
     setAiAnswer('');
     try {
-      const content = await requestChatCompletion(aiConfig, [
-        {
-          role: 'system',
-          content:
-            'You are an objective scientific literature assistant for PeptideLedger. Explain mechanisms, half-life, storage stability and clinical vs preclinical evidence levels concisely. STRICT RULES: never recommend human dosages, never prescribe protocols, never suggest vendors, never invent citations.',
-        },
-        { role: 'user', content: question },
-      ]);
+      const hasPersonalKey = Boolean(aiConfig.apiKey.trim());
+      const content = hasPersonalKey
+        ? await requestChatCompletion(aiConfig, [
+            {
+              role: 'system',
+              content:
+                'You are an objective scientific literature assistant for PeptideLedger. Explain mechanisms, half-life, storage stability and clinical vs preclinical evidence levels concisely. STRICT RULES: never recommend human dosages, never prescribe protocols, never suggest vendors, never invent citations.',
+            },
+            { role: 'user', content: question },
+          ])
+        : await requestHostedAssistant('qa', question);
       setAiAnswer(content);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Request failed.');
@@ -225,11 +223,7 @@ export const ScienceScreen: React.FC<ScienceScreenProps> = ({ aiConfig, onGoSett
               disabled={coaLoading}
               className="w-full py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-semibold transition-colors cursor-pointer"
             >
-              {coaLoading
-                ? 'Extracting with AI...'
-                : aiConfig.apiKey.trim()
-                  ? 'Extract Quality Fields (Rule + AI)'
-                  : 'Extract Quality Fields'}
+              {coaLoading ? 'Extracting with AI...' : 'Extract Quality Fields (Rule + AI)'}
             </button>
 
             {coaAiError && (
@@ -269,7 +263,7 @@ export const ScienceScreen: React.FC<ScienceScreenProps> = ({ aiConfig, onGoSett
                 onClick={onGoSettings}
                 className="text-[11px] font-semibold text-teal-700 hover:underline cursor-pointer"
               >
-                {aiConfig.apiKey ? 'Key Configured' : 'Configure Key →'}
+                {aiConfig.apiKey.trim() ? 'Your Key Configured' : 'Optional: Add Your Key →'}
               </button>
             </div>
 

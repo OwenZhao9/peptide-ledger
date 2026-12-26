@@ -177,6 +177,13 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono-num"
           />
         </div>
+
+        <p className="text-[11px] text-slate-500 leading-relaxed">
+          On the hosted site the assistant works without a key through a rate-limited server-side
+          proxy: only the certificate text or question you submit is sent to the model. Adding your
+          own key skips the proxy and calls your provider directly from this browser. Your ledger
+          data is never sent either way.
+        </p>
       </div>
     </div>
   );

@@ -15,9 +15,9 @@
    - Quick Daily Wellness Check-In (Sleep, Energy, Resting HR, Notes).
 2. **Precision Reconstitution Calculator**:
    - Supports `mg`, `mcg`, and `IU` units across `U-100 (1.0 mL / 0.5 mL / 0.3 mL)` and `U-40 (1.0 mL)` syringes.
-   - Real-time graduated SVG syringe gauge, concentration (`mg/mL`), doses per vial, safety overflow/sub-1U warnings, and `+ Save as Active Vial`.
+   - Real-time graduated 3D syringe gauge (Three.js, lazy-loaded with the 2D SVG gauge as loading placeholder and WebGL fallback), concentration (`mg/mL`), doses per vial, safety overflow/sub-1U warnings, and `+ Save as Active Vial`.
 3. **Interactive Site Rotation Body Map**:
-   - Front & Back anatomical SVG selector highlighting `Suggested`, `Used recently`, and `Rested` zones, automatically deducting logged volume from the active vial.
+   - Interactive 3D body figure (Three.js, lazy-loaded) with clickable front/back injection sites highlighting `Suggested`, `Used recently`, and `Rested` zones, automatically deducting logged volume from the active vial.
 4. **Stack & COA Quality Ledger (+ Optional Kleros Escrow)**:
    - Active & unopened backup vial management with batch/lot tracking and COA quality verification cards (HPLC purity, endotoxin & heavy metals indicators).
    - Includes `contracts/CoaBondEscrow.sol` (ERC-792 `IArbitrable`) and an interactive local preview of the COA bond & Kleros dispute flow.
@@ -25,9 +25,9 @@
    - 28-day adherence heatmap, mathematical exponential-decay half-life curve, past-dose backlogging, and wearable recovery CSV import (HRV / Sleep / RHR).
 6. **Science Education & AI COA Lab Assistant**:
    - Peer-reviewed & preclinical compound reference cards clearly labeled by evidence level (`Clinical / Approved`, `Early Human`, `Preclinical / Animal`).
-   - Offline rule-based COA parser + file upload (`.txt`/`.csv`) + optional browser-direct BYOK AI extraction & literature Q&A (strictly locked against medical dosing advice).
+   - Offline rule-based COA parser + file upload (`.txt`/`.csv`) + AI extraction & literature Q&A locked against dosing advice. On the hosted site a rate-limited server-side proxy (`/api/chat`, Cloudflare Pages Function) provides a shared DeepSeek-backed assistant so visitors can try it without a key; adding your own key in Settings calls your provider directly from the browser instead. Only the submitted certificate text or question is sent to the model.
 7. **100% Local-First Data Sovereignty (PWA)**:
-   - All data stays in browser `localStorage` with JSON Export/Import backup and `manifest.webmanifest` for Home Screen installation.
+   - All data stays in browser `localStorage` with JSON Export/Import backup. Installable PWA with 192/512 icons and a service worker that caches the app shell for offline use.
 
 ---
 
@@ -41,8 +41,12 @@ pnpm dev
 Build for production:
 
 ```bash
-pnpm build
+pnpm build   # tsc && vite build
+pnpm test    # vitest unit tests
+pnpm lint    # eslint
 ```
+
+Hosted assistant (optional, for local testing): create `.dev.vars` containing `DEEPSEEK_API_KEY=...` and run `pnpm build && npx wrangler pages dev dist`. The key is stored as a Cloudflare Pages secret in production and is never committed to the repository or shipped to the browser.
 
 ---
 
@@ -51,4 +55,6 @@ pnpm build
 - **Built from scratch** during ETHChiangmai & Longevity Hackathon 2026.
 - **Sample Data**: Pre-loaded vials, schedules, and wearable CSV samples are clearly labeled as sample demo data for preview.
 - **Kleros Module**: `contracts/CoaBondEscrow.sol` provides the Solidity ERC-792 `IArbitrable` contract; the in-app Kleros panel is an interactive contract-flow preview (no live mainnet funds).
+- **Hosted Assistant**: The shared proxy keeps the provider key server-side behind same-origin checks and an in-memory per-IP rate limit (20 requests / 10 minutes). Rate limiting is best-effort; set a spending cap on the DeepSeek dashboard before exposing it publicly.
+- **3D Views**: The syringe and body figure are procedural Three.js models for visualization; they are not a medical anatomy reference.
 - **Non-Medical Utility**: Calculation, inventory, and educational reference tool only. Not medical advice; does not recommend dosages or vendors.

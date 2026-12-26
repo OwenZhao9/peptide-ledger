@@ -106,7 +106,9 @@ export const AnalyticsScreen: React.FC<AnalyticsScreenProps> = ({
   useEffect(() => {
     try {
       localStorage.setItem(WEARABLE_STORAGE_KEY, JSON.stringify(wearableRows));
-    } catch {}
+    } catch {
+      // Storage can be unavailable (private mode); wearable rows are optional.
+    }
   }, [wearableRows]);
 
   const streakDays = useMemo(() => computeCurrentStreak(logs), [logs]);

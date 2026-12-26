@@ -1,6 +1,5 @@
 import {
   DoseLogEntry,
-  DoseUnit,
   ScheduledDose,
   UnopenedVial,
   Vial,
