@@ -2,7 +2,7 @@
 
 > **ETHChiangmai & Longevity Hackathon 2026** — *Longevity Track* (with Optional *Kleros: Build the AI Economy* COA Escrow Contract)
 
-**Live demo:** https://peptide-ledger.pages.dev · **Source:** https://github.com/OwenZhao9/peptide-ledger
+**Live demo:** https://peptide-ledger.pages.dev · **Source:** https://github.com/OwenZhao9/peptide-ledger · **iOS app profile:** https://peptide-ledger.pages.dev/peptideledger.mobileconfig
 
 **PeptideLedger** is a local-first, privacy-preserving PWA workbench for peptide reconstitution math, vial inventory & 28-day stability tracking, anatomical injection-site rotation, batch Certificate of Analysis (COA) quality verification, and evidence-based scientific education.
 
@@ -28,6 +28,8 @@
    - Offline rule-based COA parser + file upload (`.txt`/`.csv`) + AI extraction & literature Q&A locked against dosing advice. On the hosted site a rate-limited server-side proxy (`/api/chat`, Cloudflare Pages Function) provides a shared DeepSeek-backed assistant so visitors can try it without a key; adding your own key in Settings calls your provider directly from the browser instead. Only the submitted certificate text or question is sent to the model.
 7. **100% Local-First Data Sovereignty (PWA)**:
    - All data stays in browser `localStorage` with JSON Export/Import backup. Installable PWA with 192/512 icons and a service worker that caches the app shell for offline use.
+8. **iOS Home Screen App**:
+   - `Get iOS App` in the header installs an Apple Web Clip configuration profile (`/peptideledger.mobileconfig`) that places PeptideLedger on the iPhone/iPad Home Screen in full screen, with the app icon embedded in the profile. Safari's Share → Add to Home Screen is available as a direct alternative.
 
 ---
 

@@ -18,17 +18,115 @@ interface SitePosition {
 }
 
 export const SITE_POSITIONS: Record<InjectionSiteId, SitePosition> = {
-  ab_ul: { x: 0.36, y: 0.74, z: 0.43, back: false },
-  ab_ur: { x: -0.36, y: 0.74, z: 0.43, back: false },
-  ab_ll: { x: 0.36, y: 0.28, z: 0.45, back: false },
-  ab_lr: { x: -0.36, y: 0.28, z: 0.45, back: false },
-  thigh_l: { x: 0.38, y: -1.2, z: 0.27, back: false },
-  thigh_r: { x: -0.38, y: -1.2, z: 0.27, back: false },
-  delt_l: { x: 1.0, y: 1.42, z: -0.17, back: true },
-  delt_r: { x: -1.0, y: 1.42, z: -0.17, back: true },
-  glute_l: { x: 0.3, y: -0.26, z: -0.45, back: true },
-  glute_r: { x: -0.3, y: -0.26, z: -0.45, back: true },
+  ab_ul: { x: 0.24, y: 0.98, z: 0.35, back: false },
+  ab_ur: { x: -0.24, y: 0.98, z: 0.35, back: false },
+  ab_ll: { x: 0.26, y: 0.62, z: 0.375, back: false },
+  ab_lr: { x: -0.26, y: 0.62, z: 0.375, back: false },
+  thigh_l: { x: 0.34, y: -0.82, z: 0.26, back: false },
+  thigh_r: { x: -0.34, y: -0.82, z: 0.26, back: false },
+  delt_l: { x: 0.79, y: 1.76, z: -0.2, back: true },
+  delt_r: { x: -0.79, y: 1.76, z: -0.2, back: true },
+  glute_l: { x: 0.3, y: 0.3, z: -0.37, back: true },
+  glute_r: { x: -0.3, y: 0.3, z: -0.37, back: true },
 };
+
+interface Ring {
+  y: number;
+  rx: number;
+  rz: number;
+  cx?: number;
+  cz?: number;
+}
+
+/**
+ * Lofts a continuous elliptical surface through a stack of rings. Continuous
+ * surfaces avoid the visible seams produced by overlapping spheres/capsules.
+ */
+function makeLoftGeometry(THREE: any, rings: Ring[], segments = 40): any {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const stride = segments + 1;
+  rings.forEach((r) => {
+    for (let s = 0; s <= segments; s++) {
+      const a = (s / segments) * Math.PI * 2;
+      positions.push(
+        (r.cx ?? 0) + Math.cos(a) * r.rx,
+        r.y,
+        (r.cz ?? 0) + Math.sin(a) * r.rz
+      );
+    }
+  });
+  for (let i = 0; i < rings.length - 1; i++) {
+    for (let s = 0; s < segments; s++) {
+      const a = i * stride + s;
+      const b = a + stride;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const TORSO: Ring[] = [
+  { y: 2.06, rx: 0.02, rz: 0.02 },
+  { y: 2.02, rx: 0.38, rz: 0.26 },
+  { y: 1.96, rx: 0.62, rz: 0.31 },
+  { y: 1.88, rx: 0.71, rz: 0.34 },
+  { y: 1.72, rx: 0.72, rz: 0.37 },
+  { y: 1.52, rx: 0.68, rz: 0.38 },
+  { y: 1.3, rx: 0.6, rz: 0.34 },
+  { y: 1.08, rx: 0.53, rz: 0.31 },
+  { y: 0.86, rx: 0.54, rz: 0.32 },
+  { y: 0.62, rx: 0.62, rz: 0.35 },
+  { y: 0.34, rx: 0.64, rz: 0.36 },
+  { y: 0.08, rx: 0.56, rz: 0.33 },
+  { y: -0.16, rx: 0.36, rz: 0.26 },
+  { y: -0.24, rx: 0.02, rz: 0.02 },
+];
+
+const HEAD: Ring[] = [
+  { y: 2.0, rx: 0.17, rz: 0.16 },
+  { y: 2.12, rx: 0.165, rz: 0.155 },
+  { y: 2.28, rx: 0.175, rz: 0.16 },
+  { y: 2.36, rx: 0.24, rz: 0.21 },
+  { y: 2.5, rx: 0.32, rz: 0.27 },
+  { y: 2.64, rx: 0.385, rz: 0.315 },
+  { y: 2.8, rx: 0.4, rz: 0.33 },
+  { y: 2.96, rx: 0.34, rz: 0.28 },
+  { y: 3.08, rx: 0.18, rz: 0.15 },
+  { y: 3.11, rx: 0.02, rz: 0.02 },
+];
+
+const ARM: Ring[] = [
+  { y: 1.98, rx: 0.02, rz: 0.02, cx: 0.66 },
+  { y: 1.94, rx: 0.21, rz: 0.21, cx: 0.69 },
+  { y: 1.78, rx: 0.2, rz: 0.2, cx: 0.77 },
+  { y: 1.56, rx: 0.155, rz: 0.15, cx: 0.81 },
+  { y: 1.22, rx: 0.13, rz: 0.13, cx: 0.85 },
+  { y: 0.96, rx: 0.14, rz: 0.13, cx: 0.87 },
+  { y: 0.58, rx: 0.1, rz: 0.095, cx: 0.9 },
+  { y: 0.4, rx: 0.095, rz: 0.075, cx: 0.91 },
+  { y: 0.28, rx: 0.02, rz: 0.02, cx: 0.91 },
+];
+
+const LEG: Ring[] = [
+  { y: 0.18, rx: 0.02, rz: 0.02, cx: 0.29 },
+  { y: 0.14, rx: 0.3, rz: 0.3, cx: 0.3 },
+  { y: -0.16, rx: 0.28, rz: 0.28, cx: 0.32 },
+  { y: -0.62, rx: 0.23, rz: 0.23, cx: 0.34 },
+  { y: -1.08, rx: 0.19, rz: 0.19, cx: 0.35 },
+  { y: -1.34, rx: 0.21, rz: 0.2, cx: 0.35 },
+  { y: -1.88, rx: 0.14, rz: 0.14, cx: 0.36 },
+  { y: -2.22, rx: 0.1, rz: 0.1, cx: 0.36 },
+  { y: -2.3, rx: 0.02, rz: 0.02, cx: 0.36 },
+];
+
+function mirror(rings: Ring[]): Ring[] {
+  return rings.map((r) => ({ ...r, cx: -(r.cx ?? 0) }));
+}
 
 function supportsWebGL(): boolean {
   try {
@@ -68,13 +166,13 @@ export const BodyFigure3D: React.FC<BodyFigure3DProps> = ({
         if (cancelled || !host) return;
 
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color('#F8FAFC');
+        scene.background = new THREE.Color('#FFFFFF');
         const camera = new THREE.PerspectiveCamera(26, 1, 0.1, 100);
-        camera.position.set(0, 0.15, 13.4);
-        camera.lookAt(0, 0.12, 0);
+        camera.position.set(0, 0.4, 13.6);
+        camera.lookAt(0, 0.4, 0);
 
         const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-        renderer.setClearColor(0xf8fafc, 1);
+        renderer.setClearColor(0xffffff, 1);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
         renderer.domElement.style.display = 'block';
         renderer.domElement.style.width = '100%';
@@ -87,25 +185,40 @@ export const BodyFigure3D: React.FC<BodyFigure3DProps> = ({
           return item;
         };
 
-        scene.add(new THREE.AmbientLight(0xffffff, 1.55));
-        const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
-        keyLight.position.set(3, 6, 7);
+        scene.add(new THREE.AmbientLight(0xffffff, 1.05));
+        scene.add(new THREE.HemisphereLight(0xffffff, 0xcbd5e1, 0.75));
+        const keyLight = new THREE.DirectionalLight(0xffffff, 2.15);
+        keyLight.position.set(3.5, 6, 7);
         scene.add(keyLight);
-        const backLight = new THREE.DirectionalLight(0xffffff, 1.9);
-        backLight.position.set(-3, 4, -7);
-        scene.add(backLight);
-        const fill = new THREE.DirectionalLight(0xdbeafe, 1.0);
-        fill.position.set(-5, -1, 3);
+        const rimLight = new THREE.DirectionalLight(0xe0f2fe, 1.55);
+        rimLight.position.set(-4, 3.5, -6);
+        scene.add(rimLight);
+        const fill = new THREE.DirectionalLight(0xffffff, 0.55);
+        fill.position.set(-5, -1, 4);
         scene.add(fill);
 
         const figure = new THREE.Group();
         scene.add(figure);
 
         const skinMat = track(
-          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.6, metalness: 0.04 })
+          new THREE.MeshPhysicalMaterial({
+            color: 0xe6d2c1,
+            roughness: 0.78,
+            metalness: 0,
+            clearcoat: 0.12,
+            clearcoatRoughness: 0.7,
+            sheen: 0.35,
+            sheenColor: new THREE.Color(0xffffff),
+          })
         );
         const bodyMeshes: any[] = [];
-        const addPart = (geo: any, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
+        const addLoft = (rings: Ring[]) => {
+          const mesh = new THREE.Mesh(track(makeLoftGeometry(THREE, rings)), skinMat);
+          figure.add(mesh);
+          bodyMeshes.push(mesh);
+          return mesh;
+        };
+        const addShape = (geo: any, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1) => {
           const mesh = new THREE.Mesh(track(geo), skinMat);
           mesh.position.set(x, y, z);
           mesh.scale.set(sx, sy, sz);
@@ -114,57 +227,49 @@ export const BodyFigure3D: React.FC<BodyFigure3DProps> = ({
           return mesh;
         };
 
-        addPart(new THREE.SphereGeometry(0.4, 36, 24), 0, 2.55, 0, 1, 1.05, 0.94);
-        addPart(new THREE.CylinderGeometry(0.17, 0.2, 0.42, 24), 0, 2.08, 0);
-        addPart(new THREE.CapsuleGeometry(0.62, 1.0, 12, 28), 0, 0.86, 0, 1.18, 1, 0.68);
-        addPart(new THREE.SphereGeometry(0.62, 28, 20), 0, -0.24, 0, 1.12, 0.56, 0.68);
-        addPart(new THREE.CapsuleGeometry(0.16, 1.35, 10, 20), 1.03, 0.72, 0);
-        addPart(new THREE.CapsuleGeometry(0.16, 1.35, 10, 20), -1.03, 0.72, 0);
-        addPart(new THREE.CapsuleGeometry(0.23, 1.45, 10, 22), 0.36, -1.56, 0);
-        addPart(new THREE.CapsuleGeometry(0.23, 1.45, 10, 22), -0.36, -1.56, 0);
+        addLoft(TORSO);
+        addLoft(HEAD);
+        addLoft(ARM);
+        addLoft(mirror(ARM));
+        addLoft(LEG);
+        addLoft(mirror(LEG));
+        addShape(new THREE.SphereGeometry(0.09, 20, 14), 0.91, 0.29, 0, 1, 1.55, 0.62);
+        addShape(new THREE.SphereGeometry(0.09, 20, 14), -0.91, 0.29, 0, 1, 1.55, 0.62);
+        addShape(new THREE.SphereGeometry(0.11, 20, 14), 0.36, -2.29, 0.13, 1, 0.55, 1.9);
+        addShape(new THREE.SphereGeometry(0.11, 20, 14), -0.36, -2.29, 0.13, 1, 0.55, 1.9);
 
-        const shadow = new THREE.Mesh(
-          track(new THREE.CircleGeometry(1.0, 48)),
-          track(new THREE.MeshBasicMaterial({ color: 0xe2e8f0 }))
-        );
-        shadow.rotation.x = -Math.PI / 2;
-        shadow.scale.set(1, 0.42, 1);
-        shadow.position.set(0, -2.86, 0);
-        scene.add(shadow);
-
-        const spotGeo = track(new THREE.SphereGeometry(0.115, 24, 18));
-        const haloGeo = track(new THREE.SphereGeometry(0.2, 20, 16));
-        const ringGeo = track(new THREE.TorusGeometry(0.205, 0.032, 12, 40));
-        const ringMat = track(new THREE.MeshBasicMaterial({ color: 0x0f172a }));
-        const spots = {} as Record<
-          InjectionSiteId,
-          { mat: any; halo: any; ring: any }
-        >;
+        const markerGeo = track(new THREE.SphereGeometry(0.105, 24, 18));
+        const ringGeo = track(new THREE.TorusGeometry(0.19, 0.028, 12, 40));
+        const discGeo = track(new THREE.CircleGeometry(0.145, 32));
+        const discMat = track(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+        const spots = {} as Record<InjectionSiteId, { mat: any; ring: any; disc: any }>;
         const spotList: any[] = [];
 
         (Object.keys(SITE_POSITIONS) as InjectionSiteId[]).forEach((siteId) => {
           const pos = SITE_POSITIONS[siteId];
           const mat = track(
-            new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.45, metalness: 0.05 })
+            new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.5, metalness: 0.05 })
           );
-          const mesh = new THREE.Mesh(spotGeo, mat);
+          const mesh = new THREE.Mesh(markerGeo, mat);
           mesh.position.set(pos.x, pos.y, pos.z);
           mesh.userData.siteId = siteId;
           figure.add(mesh);
           spotList.push(mesh);
 
-          const halo = new THREE.Mesh(
-            haloGeo,
-            track(new THREE.MeshBasicMaterial({ color: 0x10b981 }))
-          );
-          halo.visible = false;
-          mesh.add(halo);
+          const disc = new THREE.Mesh(discGeo, discMat);
+          disc.position.z = pos.back ? -0.09 : 0.09;
+          disc.visible = false;
+          mesh.add(disc);
 
-          const ring = new THREE.Mesh(ringGeo, ringMat);
+          const ring = new THREE.Mesh(
+            ringGeo,
+            track(new THREE.MeshBasicMaterial({ color: 0x0f172a }))
+          );
+          ring.position.z = pos.back ? -0.11 : 0.11;
           ring.visible = false;
           mesh.add(ring);
 
-          spots[siteId] = { mat, halo, ring };
+          spots[siteId] = { mat, ring, disc };
         });
 
         const applyVisuals = () => {
@@ -177,15 +282,15 @@ export const BodyFigure3D: React.FC<BodyFigure3DProps> = ({
             const color = isSelected
               ? '#0F172A'
               : isSuggested
-                ? '#10B981'
+                ? '#059669'
                 : isRecent
-                  ? '#F59E0B'
+                  ? '#D97706'
                   : '#94A3B8';
             entry.mat.color.set(color);
             entry.mat.emissive.set(color);
-            entry.mat.emissiveIntensity = isSuggested ? 0.4 : 0.12;
-            entry.halo.visible = isSuggested && !isSelected;
-            entry.ring.visible = isSelected;
+            entry.mat.emissiveIntensity = isSuggested ? 0.35 : 0.1;
+            entry.ring.visible = isSelected || isSuggested;
+            entry.disc.visible = isSelected;
           });
         };
         applyVisuals();
@@ -273,7 +378,7 @@ export const BodyFigure3D: React.FC<BodyFigure3DProps> = ({
       role="img"
       aria-label={`3D body map, ${side} view, selected site ${selectedSite}`}
       style={{ height }}
-      className="w-full rounded-xl overflow-hidden bg-[#F8FAFC] border border-slate-200/70"
+      className="w-full rounded-xl overflow-hidden bg-white border border-slate-200"
     />
   );
 };

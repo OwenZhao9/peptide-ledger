@@ -6,6 +6,7 @@ import {
   Calculator,
   CalendarCheck,
   Database,
+  Download,
   Layers,
   Lock,
   Settings,
@@ -13,6 +14,7 @@ import {
 import { AnalyticsScreen } from './components/AnalyticsScreen';
 import { BodyMapModal } from './components/BodyMapModal';
 import { CalculatorScreen } from './components/CalculatorScreen';
+import { IosInstallModal } from './components/IosInstallModal';
 import { ScienceScreen } from './components/ScienceScreen';
 import { SettingsScreen } from './components/SettingsScreen';
 import { StackScreen } from './components/StackScreen';
@@ -31,6 +33,7 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
 
 export function App() {
   const [activeTab, setActiveTab] = useState<NavTab>('today');
+  const [showIosInstall, setShowIosInstall] = useState(false);
   const ledger = useLedger();
 
   return (
@@ -76,13 +79,23 @@ export function App() {
             })}
           </nav>
 
-          <button
-            onClick={ledger.resetDemo}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-medium text-slate-600 whitespace-nowrap transition-colors cursor-pointer"
-          >
-            <Database className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <span className="hidden sm:inline">Reset Demo</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowIosInstall(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Get iOS App</span>
+              <span className="sm:hidden">iOS</span>
+            </button>
+            <button
+              onClick={ledger.resetDemo}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-medium text-slate-600 whitespace-nowrap transition-colors cursor-pointer"
+            >
+              <Database className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="hidden sm:inline">Reset Demo</span>
+            </button>
+          </div>
         </div>
 
         {/* Non-Medical Compliance Strip */}
@@ -181,6 +194,8 @@ export function App() {
           );
         })}
       </nav>
+
+      {showIosInstall && <IosInstallModal onClose={() => setShowIosInstall(false)} />}
 
       {/* Injection Site Rotation Modal */}
       {ledger.loggingDose && (
