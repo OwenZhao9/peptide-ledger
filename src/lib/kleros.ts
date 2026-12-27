@@ -105,6 +105,22 @@ export async function hashCoaText(text: string): Promise<string> {
   return keccak256(toUtf8Bytes(text));
 }
 
+/**
+ * Reads the live base fee from the public RPC and returns EIP-1559 fee overrides.
+ * Wallet fee estimates can land below the current block base fee on Arbitrum
+ * Sepolia; passing an explicit cap keeps eth_sendRawTransaction from being
+ * rejected with "max fee per gas less than block base fee".
+ */
+async function fetchFeeOverrides(): Promise<{ maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }> {
+  const { JsonRpcProvider } = await loadEthers();
+  const provider = new JsonRpcProvider(KLEROS_CHAIN.rpcUrl, KLEROS_CHAIN.id);
+  const block = await provider.getBlock('latest');
+  const baseFee = BigInt(block?.baseFeePerGas ?? 0n);
+  const maxPriorityFeePerGas = 1_000_000n;
+  const maxFeePerGas = baseFee * 3n + maxPriorityFeePerGas;
+  return { maxFeePerGas, maxPriorityFeePerGas };
+}
+
 export async function stakeBatch(lotNumber: string, coaHash: string, bondEth: string): Promise<string> {
   const eth = getInjectedProvider();
   if (!eth) throw new Error('No Web3 wallet found.');
@@ -113,7 +129,8 @@ export async function stakeBatch(lotNumber: string, coaHash: string, bondEth: st
   const provider = new BrowserProvider(eth as never);
   const signer = await provider.getSigner();
   const contract = new Contract(KLEROS_ESCROW, KLEROS_ABI, signer);
-  const tx = await contract.stakeBatchCoa(lotNumber, coaHash, { value: parseEther(bondEth) });
+  const fees = await fetchFeeOverrides();
+  const tx = await contract.stakeBatchCoa(lotNumber, coaHash, { value: parseEther(bondEth), ...fees });
   const receipt = await tx.wait();
   return String(receipt?.hash ?? tx.hash);
 }
@@ -135,7 +152,8 @@ export async function challengeBatch(
   );
   const fee = BigInt(await arb.arbitrationCost('0x'));
   const contract = new Contract(KLEROS_ESCROW, KLEROS_ABI, signer);
-  const tx = await contract.challengeBatchCoa(batchId, evidenceUri, { value: fee });
+  const fees = await fetchFeeOverrides();
+  const tx = await contract.challengeBatchCoa(batchId, evidenceUri, { value: fee, ...fees });
   const receipt = await tx.wait();
 
   let disputeId: number | null = null;

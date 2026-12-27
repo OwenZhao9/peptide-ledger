@@ -7,5 +7,9 @@
   "arbitratorExtraData": "0x",
   "testStakeTx": "0x3b9c35f116699a1d6d3ae13e201ffd652e8092fec2df545048886365148a6838",
   "testChallengeTx": "0x8feccaccc7cfefc080065dd04f56e566c2be5dcd2e0be0dd44e467770e8bd484",
-  "testDisputeId": 279
+  "testDisputeId": 279,
+  "testEvidenceUri": "ipfs://bafybeiblind-retest-81.4pct-vs-99.4pct (placeholder label, no IPFS report)",
+  "frontendStakeTx": "0x5964c82a852ac55f6ebe7306cd079fd5eccc59e457206a1a854546ac2d8d749f",
+  "frontendStakeBatchId": 1,
+  "frontendWalletAccount": "0x5e56e252589b2c0acd1e983ee75520c5eb71abad"
 }
